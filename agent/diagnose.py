@@ -2,6 +2,11 @@ import os, json, time
 from collect import collect
 from memory import recall, as_prompt, signature
 
+try:
+    from agent import research
+except ImportError:
+    import research
+
 ACTIONS = [
     "rollback_config",
     "scale_pool",
@@ -184,7 +189,14 @@ def _llm(ev, past):
     return None
 
 
-def diagnose(use_memory=True, tried_actions=None, memory_path=None, external_source=None):
+def diagnose(
+    use_memory=True,
+    tried_actions=None,
+    memory_path=None,
+    external_source=None,
+    service="checkout",
+    incident_id=None,
+):
     ev = collect()
     past = recall(ev, path=memory_path) if use_memory else []
 
@@ -203,6 +215,9 @@ def diagnose(use_memory=True, tried_actions=None, memory_path=None, external_sou
             d = heuristic(ev, past, tried=tried_actions, external_source=external_source)
             d["memories_recalled"] = len(past)
             d["past"] = past[-3:]
+            d["research_sources"] = []
+            d["research_status"] = "research unavailable"
+            d["research_query"] = ""
             return ev, d
 
     d = _llm(ev, past) if os.environ.get("GEMINI_API_KEY") else None
@@ -210,6 +225,22 @@ def diagnose(use_memory=True, tried_actions=None, memory_path=None, external_sou
         d = heuristic(ev, past, tried=tried_actions, external_source=external_source)
     d["memories_recalled"] = len(past)
     d["past"] = past[-3:]
+
+    # Attach Olostep research sources (never fails diagnosis if missing/unavailable)
+    try:
+        res = research.research_incident(
+            evidence=ev,
+            service=service,
+            incident_id=incident_id,
+        )
+        d["research_sources"] = res.get("sources") or []
+        d["research_query"] = res.get("query") or ""
+        d["research_status"] = res.get("status") or "research unavailable"
+    except Exception:
+        d["research_sources"] = []
+        d["research_query"] = ""
+        d["research_status"] = "research unavailable"
+
     return ev, d
 
 

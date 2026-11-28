@@ -307,19 +307,37 @@ def test_n8n_event_is_signed(monkeypatch):
     assert body["data"]["service"] == "checkout"
 
 
-def test_graceful_skipping_when_env_vars_missing(monkeypatch):
+def test_graceful_skipping_when_env_vars_missing(monkeypatch, tmp_path):
     """Verify all integrations degrade gracefully and skip cleanly when env vars are absent."""
+    import subprocess
+
     # Ensure all integration env vars are cleared
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
     monkeypatch.delenv("N8N_WEBHOOK_URL", raising=False)
 
+    # Isolate git operations to a temporary git repository inside tmp_path
+    repo_dir = tmp_path / "git_repo"
+    repo_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-b", "main"], cwd=str(repo_dir), check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo_dir), check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test User"], cwd=str(repo_dir), check=True, capture_output=True)
+    target_dir = repo_dir / "demo_app"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_file = target_dir / "checkout_logic.py"
+    target_file.write_text("# initial\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=str(repo_dir), check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "initial commit"], cwd=str(repo_dir), check=True, capture_output=True)
+    target_file.write_text("# dummy change\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_REPO_DIR", str(repo_dir))
+
     # 1. GitHub PR creation skips network push and returns compare/branch info cleanly
     proposal = {
         "incident_id": "inc-no-token",
         "summary": "Local fix without token",
         "diff": "+ dummy change",
+        "traceback_info": {"file": "demo_app/checkout_logic.py", "exception": "KeyError"},
     }
     git_res = codefix.handle_git_pr(
         branch="fix/inc-no-token",
@@ -328,6 +346,7 @@ def test_graceful_skipping_when_env_vars_missing(monkeypatch):
         pr_title="fix: local pr",
     )
     assert git_res["opened"] is False
+    assert git_res["committed"] is True
     assert git_res.get("reason") == "GITHUB_TOKEN not configured"
     assert "body" in git_res
 

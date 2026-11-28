@@ -115,6 +115,17 @@ The agent supports real production integrations that degrade gracefully with cle
 - **Cryptographic Signing**: Every webhook request includes HMAC-SHA256 headers (`X-N8N-Signature: sha256=<hmac>` and `X-Signature-SHA256: <hmac>`).
 - **Importable Workflow**: `integrations/n8n/alert-to-agent.json` connects incoming alerts to `/api/ingest/generic` and conditionally alerts Telegram when human approval is required. See `integrations/n8n/README.md`.
 
+### 4. Research with Olostep
+- **Environment Variable**: `OLOSTEP_API_KEY`
+- **Behavior**: During diagnosis and code-fix proposals (`agent/research.py`), builds a targeted query from error class, service, and symptom and calls Olostep's `POST /v1/searches`, `POST /v1/answers`, and `POST /v1/scrapes` endpoints (8s timeout). Results are cached per query in `data/research_cache.json` and top 3 sources (`title`, `url`, `snippet`) are attached to `diagnosis.research_sources`.
+- **Visibility & Audit**: Displayed as a clickable **Sources consulted** list under Diagnosis and CodeFix cards in the dashboard, included under `## References` in generated GitHub PR bodies (`agent/pr_body.py`) and `incident_reports/<id>.md`, surfaced on `/api/integrations`, and logged in the audit chain as `research_performed` (never logging secrets).
+- **Graceful Fallback**: When `OLOSTEP_API_KEY` is missing or a lookup fails, falls back to `"research unavailable"` so incident diagnosis and remediation continue uninterrupted.
+
+### 5. MCP server
+- **Architecture**: `agent/mcp_server.py` implements an official `mcp` Python SDK (`FastMCP`/`MCPServer`) server over `stdio` transport (`python -m agent.mcp_server`). It exposes read-only incident, evidence, memory + Olostep search, and audit verification tools alongside a **propose-only** remediation queue (`data/approval_queue.json`).
+- **Approval Queue Rule**: MCP clients (Claude Desktop, Antigravity) can inspect state and call `propose_fix` to queue a proposal (`NEEDS_APPROVAL`), **never apply or approve a fix**. Execution still requires explicit human approval through the Dashboard or Telegram bot, enforced by `agent/policy.py`. Every MCP invocation is recorded in `audit/audit.log` with actor `mcp:<tool>`.
+- **Setup**: See [docs/mcp.md](docs/mcp.md) for `claude_desktop_config.json` configuration and standalone usage.
+
 
 
 ## How We Measure (Memory vs No-Memory Benchmark)

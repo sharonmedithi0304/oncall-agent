@@ -8,6 +8,11 @@ import core, memory, audit
 from collect import load
 from pr_body import generate_pr_body
 
+try:
+    from agent import research
+except ImportError:
+    import research
+
 DEMO_APP_DIR = os.path.join(ROOT_DIR, "demo_app")
 PRISTINE_PATH = os.path.join(DEMO_APP_DIR, "pristine", "checkout_logic.py")
 BUGS_DIR = os.path.join(DEMO_APP_DIR, "bugs")
@@ -324,9 +329,10 @@ def apply_patch_to_file(diff_text: str, target_rel_path: str = "demo_app/checkou
         print(f"[codefix] hot reload notification: {e}")
 
 
-def _run_git_cmd(args: list) -> subprocess.CompletedProcess:
+def _run_git_cmd(args: list, cwd: str = None) -> subprocess.CompletedProcess:
     """Helper to run git commands with error capture."""
-    return subprocess.run(["git"] + args, cwd=ROOT_DIR, capture_output=True, text=True)
+    repo_dir = cwd or os.environ.get("GIT_REPO_DIR", ROOT_DIR)
+    return subprocess.run(["git"] + args, cwd=repo_dir, capture_output=True, text=True)
 
 
 def get_git_remote_url() -> str:
@@ -390,6 +396,10 @@ def handle_git_pr(
         "reasons": ["Automated code patch requires human approval before merge."],
     }
 
+    research_sources = kwargs.get("research_sources")
+    if research_sources is None and proposal:
+        research_sources = proposal.get("research_sources", [])
+
     pr_body = generate_pr_body(
         incident_id=incident_id,
         summary=summary,
@@ -401,6 +411,7 @@ def handle_git_pr(
         policy_decision=pol,
         incident_report_id=incident_id,
         audit_chain_hash=chain_hash,
+        research_sources=research_sources,
     )
 
     git_info = {
@@ -488,11 +499,30 @@ def handle_git_pr(
     return git_info
 
 
-def write_incident_report(incident_id, tb_info, patch_info, test_results, metrics, git_info):
+def write_incident_report(
+    incident_id,
+    tb_info,
+    patch_info,
+    test_results,
+    metrics,
+    git_info,
+    research_sources=None,
+):
     """Writes detailed markdown report to incident_reports/<incident-id>.md."""
     reports_dir = get_reports_dir()
     os.makedirs(reports_dir, exist_ok=True)
     report_path = os.path.join(reports_dir, f"{incident_id}.md")
+
+    sources = research_sources if research_sources is not None else (patch_info.get("research_sources") or [])
+    if sources:
+        refs_md = "\n".join(
+            f"- [{s.get('title') or s.get('url')}]({s.get('url')})"
+            + (f" — {s.get('snippet')}" if s.get("snippet") else "")
+            for s in sources
+            if s.get("url")
+        )
+    else:
+        refs_md = "- No external research sources consulted (research unavailable)."
 
     now_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
     md_content = f"""# Incident Report: {incident_id}
@@ -539,6 +569,9 @@ def write_incident_report(incident_id, tb_info, patch_info, test_results, metric
 - **p95 Latency**: {metrics.get('p95_ms', 0)}ms
 - **Outcome**: {'RECOVERED' if metrics.get('recovered') else 'NOT RECOVERED'}
 
+## References
+{refs_md}
+
 ## Git & Pull Request
 - **Branch**: `{git_info.get('branch')}`
 - **Committed**: {git_info.get('committed')}
@@ -550,9 +583,9 @@ def write_incident_report(incident_id, tb_info, patch_info, test_results, metric
     return report_path
 
 
-def propose(incident_id=None, memory_path=None):
+def propose(incident_id=None, memory_path=None, service="checkout"):
     """
-    Runs evidence collection -> source context -> diff generation -> sandbox test.
+    Runs evidence collection -> source context -> diff generation -> sandbox test -> Olostep research.
     Checks memory for past code-fix on matching signature (exception + file).
     """
     tb_info = parse_traceback()
@@ -593,8 +626,20 @@ def propose(incident_id=None, memory_path=None):
     # Sandbox test verification
     sandbox_results = run_sandbox_test(diff_text, target_rel_path=file_path)
 
+    resolved_inc_id = incident_id or f"inc-cf-{int(time.time())}"
+
+    # Olostep research consultation (gracefully falls back when key missing)
+    try:
+        res_info = research.research_incident(
+            tb_info=tb_info,
+            service=service,
+            incident_id=resolved_inc_id,
+        )
+    except Exception:
+        res_info = {"sources": [], "query": "", "status": "research unavailable"}
+
     return {
-        "incident_id": incident_id or f"inc-cf-{int(time.time())}",
+        "incident_id": resolved_inc_id,
         "traceback_info": tb_info,
         "source_context": {
             "file": file_path,
@@ -607,6 +652,9 @@ def propose(incident_id=None, memory_path=None):
         "model_used": model_used,
         "recalled_from_memory": recalled_from_memory,
         "sandbox_test": sandbox_results,
+        "research_sources": res_info.get("sources") or [],
+        "research_query": res_info.get("query") or "",
+        "research_status": res_info.get("status") or "research unavailable",
         "status": "proposed",
     }
 
@@ -658,6 +706,7 @@ def approve(proposal, memory_path=None, severity="critical"):
         proposal.get("sandbox_test", {}),
         after_burst,
         git_info,
+        research_sources=proposal.get("research_sources"),
     )
 
     # 5. Save outcome into memory

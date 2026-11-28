@@ -7,7 +7,7 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from fastapi import FastAPI, HTTPException, Body, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
-import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n
+import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n, research
 
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "dev-secret")
 if "WEBHOOK_SECRET" not in os.environ:
@@ -222,7 +222,7 @@ def _watcher():
                         inc["type"] = "codefix"
                         inc["status"] = "codefix_proposed"
                         try:
-                            proposal = codefix.propose(incident_id=inc_id)
+                            proposal = codefix.propose(incident_id=inc_id, service=service)
                             proposal["incident_id"] = inc_id
                             inc["codefix_proposal"] = proposal
                             pol = policy.evaluate_policy(
@@ -247,7 +247,7 @@ def _watcher():
                     else:
                         # Run diagnose automatically without applying the fix (wait for human approval)
                         try:
-                            ev, d = dg.diagnose(use_memory=True)
+                            ev, d = dg.diagnose(use_memory=True, service=service, incident_id=inc_id)
                             inc["evidence"] = ev
                             inc["diagnosis"] = d
                             pol = policy.evaluate_policy(
@@ -396,7 +396,7 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
         inc_data["type"] = "codefix"
         inc_data["status"] = "codefix_proposed"
         try:
-            proposal = codefix.propose(incident_id=inc_id)
+            proposal = codefix.propose(incident_id=inc_id, service=incident_obj.service)
             inc_data["codefix_proposal"] = proposal
             pol = policy.evaluate_policy(
                 action="codefix",
@@ -419,7 +419,7 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
             print(f"[ingest] codefix propose failed: {e}")
     else:
         try:
-            ev, d = dg.diagnose(use_memory=True, external_source=source)
+            ev, d = dg.diagnose(use_memory=True, external_source=source, service=incident_obj.service, incident_id=inc_id)
             inc_data["evidence"] = ev
             inc_data["diagnosis"] = d
 
@@ -600,13 +600,17 @@ def reset():
 @app.post("/api/diagnose")
 def diagnose(use_memory: bool = True, source: Optional[str] = None):
     ext_source = source
-    if not ext_source:
-        with watcher_lock:
-            open_incs = [i for i in INCIDENTS if i.get("status") in ["detected", "codefix_proposed"]]
-            if open_incs and open_incs[-1].get("source") not in ["auto_detected", "watcher", None]:
+    inc_id = None
+    svc = "checkout"
+    with watcher_lock:
+        open_incs = [i for i in INCIDENTS if i.get("status") in ["detected", "codefix_proposed"]]
+        if open_incs:
+            inc_id = open_incs[-1].get("id")
+            svc = open_incs[-1].get("service", "checkout")
+            if not ext_source and open_incs[-1].get("source") not in ["auto_detected", "watcher", None]:
                 ext_source = open_incs[-1].get("source")
 
-    ev, d = dg.diagnose(use_memory, external_source=ext_source)
+    ev, d = dg.diagnose(use_memory, external_source=ext_source, service=svc, incident_id=inc_id)
     if not ev.get("incident_detected") and not ext_source:
         raise HTTPException(400, "No incident evidence yet. Click 'Break service' first.")
 
@@ -687,6 +691,11 @@ def dismiss_incident(inc_id: str, actor: str = "human:operator", reason: str = "
             INCIDENT_COOLDOWNS[svc] = now
 
         audit.record_audit_event("rejected", incident_id=inc_id, actor=actor, details={"reason": reason or "Dismissed"})
+        try:
+            import mcp_server
+            mcp_server.update_approval_status(inc_id, "rejected", actor)
+        except Exception:
+            pass
         return {"status": "rejected", "incident_id": inc_id}
 
 
@@ -735,6 +744,11 @@ def apply_infra_fix(
             target_inc["approved_at"] = time.time()
 
         audit.record_audit_event("approved", incident_id=inc_id, actor=actor, details={"action": action})
+        try:
+            import mcp_server
+            mcp_server.update_approval_status(inc_id, "approved", actor)
+        except Exception:
+            pass
         take_snapshot(inc_id, "infrastructure")
 
         if target_inc:
@@ -846,6 +860,11 @@ def apply_code_fix(proposal: dict, actor: str = "human:operator") -> dict:
             target_inc["approved_at"] = time.time()
 
         audit.record_audit_event("approved", incident_id=inc_id, actor=actor, details={"type": "codefix"})
+        try:
+            import mcp_server
+            mcp_server.update_approval_status(inc_id, "approved", actor)
+        except Exception:
+            pass
         take_snapshot(inc_id, "codefix")
 
         if target_inc:
@@ -997,6 +1016,15 @@ def reset_demo_data():
         except Exception:
             pass
 
+    # 4b. Clear approval queue and research cache
+    for fname in ("approval_queue.json", "research_cache.json"):
+        fpath = os.path.join(data_dir, fname)
+        if os.path.exists(fpath):
+            try:
+                os.remove(fpath)
+            except Exception:
+                pass
+
     # 5. Clear runtime incidents, snapshots, codefix, cooldowns
     with watcher_lock:
         INCIDENTS.clear()
@@ -1074,7 +1102,8 @@ def propose_codefix(body: dict = Body(default={})):
                 target_inc = open_incs[-1]
                 incident_id = target_inc.get("id")
 
-    proposal = codefix.propose(incident_id=incident_id)
+    svc = target_inc.get("service", "checkout") if target_inc else "checkout"
+    proposal = codefix.propose(incident_id=incident_id, service=svc)
     if "error" in proposal:
         raise HTTPException(400, proposal["error"])
     if incident_id:
@@ -1129,10 +1158,11 @@ def approve_codefix(body: dict = Body(default={})):
 
 @app.get("/api/integrations")
 def get_integrations():
-    """Return status chips for GitHub, Telegram, and n8n without exposing secrets."""
+    """Return status chips for GitHub, Telegram, n8n, and Olostep without exposing secrets."""
     gh_token = os.environ.get("GITHUB_TOKEN")
     tg_configured = telegram_bot.is_configured()
     n8n_configured = n8n.is_configured()
+    olostep_configured = research.is_configured()
 
     return {
         "github": {
@@ -1149,6 +1179,11 @@ def get_integrations():
             "configured": n8n_configured,
             "status": "Configured (HMAC signed webhook)" if n8n_configured else "Not configured",
             "feature": "Outbound webhook dispatch for workflow automation",
+        },
+        "olostep": {
+            "configured": olostep_configured,
+            "status": "Configured (API key active)" if olostep_configured else "Not configured",
+            "feature": "Incident web research & troubleshooting citations via Olostep",
         },
     }
 

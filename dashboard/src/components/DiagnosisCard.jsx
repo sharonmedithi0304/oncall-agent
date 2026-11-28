@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Brain, BrainCog, Loader2, ShieldCheck, ShieldAlert, Shield, Wrench, History, RotateCcw } from 'lucide-react'
+import { Brain, BrainCog, Loader2, ShieldCheck, ShieldAlert, Shield, Wrench, History, RotateCcw, BookOpen, ExternalLink } from 'lucide-react'
 
 const ACTION_LABEL = {
   investigate: 'Investigate alert',
@@ -123,6 +123,42 @@ export default function DiagnosisCard({
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+
+          {/* Sources consulted (Olostep Research) */}
+          <div className="rounded-xl p-3 bg-white/5 border border-white/10 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-wider text-white/40 flex items-center gap-1.5">
+                <BookOpen size={12} className="text-cyan-400" /> Sources consulted
+              </p>
+              {d.research_query && (
+                <span className="text-[10px] font-mono text-white/40 truncate max-w-[180px]" title={d.research_query}>
+                  {d.research_query}
+                </span>
+              )}
+            </div>
+            {Array.isArray(d.research_sources) && d.research_sources.length > 0 ? (
+              <ul className="space-y-2">
+                {d.research_sources.map((src, i) => (
+                  <li key={i} className="text-xs space-y-0.5">
+                    <a
+                      href={src.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-300 hover:text-cyan-200 underline inline-flex items-center gap-1 font-medium"
+                    >
+                      {src.title || src.url}
+                      <ExternalLink size={10} />
+                    </a>
+                    {src.snippet && <p className="text-white/60 text-[11px] leading-snug">{src.snippet}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-white/45">
+                {d.research_status === 'research unavailable' ? 'Research unavailable (no OLOSTEP_API_KEY configured or offline).' : 'No external sources returned.'}
+              </p>
             )}
           </div>
 

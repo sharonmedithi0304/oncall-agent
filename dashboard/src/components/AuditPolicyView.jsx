@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Send,
   Bot,
+  BookOpen,
 } from 'lucide-react'
 import { api } from '../api'
 
@@ -26,6 +27,7 @@ const EVENT_COLORS = {
   ingested: 'bg-purple-500/15 border-purple-500/30 text-purple-300',
   detected: 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300',
   diagnosed: 'bg-blue-500/15 border-blue-500/30 text-blue-300',
+  research_performed: 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300',
   policy_decision: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
   approved: 'bg-teal-500/15 border-teal-500/30 text-teal-300',
   applied: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
@@ -162,7 +164,7 @@ export default function AuditPolicyView() {
           <span className="text-xs text-white/40">Status & Graceful Degradation</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* GitHub */}
           <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -232,6 +234,30 @@ export default function AuditPolicyView() {
             </p>
             <div className="text-[11px] font-mono text-white/40 pt-1 border-t border-white/5">
               Env: N8N_WEBHOOK_URL, N8N_WEBHOOK_SECRET
+            </div>
+          </div>
+
+          {/* Olostep */}
+          <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-white">
+                <BookOpen size={18} className="text-emerald-400" /> Olostep
+              </div>
+              <span
+                className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
+                  integrations.olostep?.configured
+                    ? 'bg-emerald-400/10 border-emerald-400/30 text-emerald-300'
+                    : 'bg-white/5 border-white/10 text-white/40'
+                }`}
+              >
+                {integrations.olostep?.configured ? 'Configured' : 'Not configured'}
+              </span>
+            </div>
+            <p className="text-xs text-white/60">
+              {integrations.olostep?.feature || 'Incident web research & troubleshooting citations'}
+            </p>
+            <div className="text-[11px] font-mono text-white/40 pt-1 border-t border-white/5">
+              Env: OLOSTEP_API_KEY
             </div>
           </div>
         </div>

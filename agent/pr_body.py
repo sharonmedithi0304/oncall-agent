@@ -1,5 +1,5 @@
 import os
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
 def generate_pr_body(
     proposal_or_incident_id: Any = None,
@@ -14,11 +14,12 @@ def generate_pr_body(
     audit_chain_hash: Optional[str] = None,
     rollback_instructions: Optional[str] = None,
     incident_id: Optional[str] = None,
+    research_sources: Optional[List[Dict[str, Any]]] = None,
     **kwargs,
 ) -> str:
     """
     Generates a structured markdown Pull Request body containing all diagnostic,
-    sandbox test, verification, policy, and cryptographic audit trail information.
+    sandbox test, verification, policy, research references, and cryptographic audit trail information.
     Accepts either individual parameters or a proposal dictionary as the first argument.
     """
     if isinstance(proposal_or_incident_id, dict):
@@ -31,6 +32,8 @@ def generate_pr_body(
         sandbox_results = sandbox_results or prop.get("sandbox_test", {})
         verification_metrics = verification_metrics or prop.get("verification_metrics", {})
         policy_decision = policy_decision or prop.get("policy_decision", {})
+        if research_sources is None:
+            research_sources = prop.get("research_sources", [])
     else:
         actual_incident_id = incident_id or proposal_or_incident_id or "inc-active"
 
@@ -79,6 +82,17 @@ def generate_pr_body(
 
     report_id = incident_report_id or incident_id
     chain_hash = audit_chain_hash or "genesis"
+
+    sources = research_sources or []
+    if sources:
+        refs_md = "\n".join(
+            f"- [{s.get('title') or s.get('url')}]({s.get('url')})"
+            + (f" — {s.get('snippet')}" if s.get("snippet") else "")
+            for s in sources
+            if s.get("url")
+        )
+    else:
+        refs_md = "- No external research sources consulted (research unavailable)."
 
     body = f"""## Summary
 {summary}
@@ -130,6 +144,9 @@ def generate_pr_body(
 
 ## Audit Chain Head Hash
 - **SHA-256 Hash**: `{chain_hash}`
+
+## References
+{refs_md}
 
 ## Rollback Instructions
 {rollback_text}

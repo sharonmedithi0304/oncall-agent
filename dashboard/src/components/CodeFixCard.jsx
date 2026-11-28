@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Sparkles,
   RotateCcw,
+  BookOpen,
 } from 'lucide-react'
 
 export default function CodeFixCard({
@@ -217,6 +218,42 @@ export default function CodeFixCard({
           </AnimatePresence>
         </div>
       )}
+
+      {/* Sources consulted (Olostep Research) */}
+      <div className="rounded-xl p-3 bg-white/5 border border-white/10 space-y-2 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <p className="uppercase tracking-wider text-white/40 font-semibold flex items-center gap-1.5 text-[11px]">
+            <BookOpen size={12} className="text-indigo-400" /> Sources consulted
+          </p>
+          {proposal.research_query && (
+            <span className="text-[10px] font-mono text-white/40 truncate max-w-[240px]" title={proposal.research_query}>
+              {proposal.research_query}
+            </span>
+          )}
+        </div>
+        {Array.isArray(proposal.research_sources) && proposal.research_sources.length > 0 ? (
+          <ul className="space-y-2">
+            {proposal.research_sources.map((src, i) => (
+              <li key={i} className="space-y-0.5">
+                <a
+                  href={src.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-cyan-300 hover:text-cyan-200 underline inline-flex items-center gap-1 font-medium"
+                >
+                  {src.title || src.url}
+                  <ExternalLink size={11} />
+                </a>
+                {src.snippet && <p className="text-white/60 text-[11px] leading-snug">{src.snippet}</p>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-white/45">
+            {proposal.research_status === 'research unavailable' ? 'Research unavailable (no OLOSTEP_API_KEY configured or offline).' : 'No external sources returned.'}
+          </p>
+        )}
+      </div>
 
       {/* Action / Result */}
       {!result ? (

@@ -5,3 +5,4 @@ google-genai
 pytest
 httpx
 pyyaml
+mcp
