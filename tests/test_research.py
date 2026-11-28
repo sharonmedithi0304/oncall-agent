@@ -120,12 +120,12 @@ def test_research_olostep_search_scrape_and_cache(monkeypatch, tmp_path):
                         },
                         {
                             "title": "Database Pooling Best Practices",
-                            "url": "https://example.com/pooling-bp",
+                            "url": "https://example.org/pooling-bp",
                             "description": "Avoid holding DB connections across slow downstream calls.",
                         },
                         {
                             "title": "Fourth Extra Result",
-                            "url": "https://example.com/fourth",
+                            "url": "https://example.net/fourth",
                             "description": "Should be truncated to top 3.",
                         },
                     ]
@@ -270,3 +270,119 @@ def test_pr_body_report_and_integrations_include_olostep(monkeypatch):
     assert r_on["olostep"]["configured"] is True
     assert "Configured" in r_on["olostep"]["status"]
     assert secret not in json.dumps(r_on)
+
+
+def test_markdown_sources_cleaned_deduped_and_formatted(monkeypatch):
+    long_snippet = (
+        "## Heading\n"
+        "* Use `dict.get()` with [safe defaults](https://docs.python.org/3/) and **guard** (`None`) "
+        "before accessing attributes across all checkout calculation paths and helper routines!"
+    )
+    raw_sources = [
+        {
+            "title": "Insecure HTTP Source",
+            "url": "http://insecure.example.com/page",
+            "snippet": "Should be dropped because not https.",
+        },
+        {
+            "title": "Invalid URL",
+            "url": "NOT_FOUND",
+            "snippet": "Should be dropped.",
+        },
+        {
+            "title": "* [Python AttributeError Guide](https://docs.python.org/3/library/exceptions.html)",
+            "url": "https://docs.python.org/3/library/exceptions.html",
+            "snippet": long_snippet,
+        },
+        {
+            "title": "## Duplicate Domain Entry",
+            "url": "https://www.docs.python.org/3/tutorial/errors.html",
+            "snippet": "Should be de-duplicated by domain.",
+        },
+        {
+            "title": "**Fixing** `NoneType` Errors",
+            "url": "https://realpython.com/null-in-python/",
+            "snippet": "### Check `None`\nAlways check `if x is None:` before `[attr]` (access).",
+        },
+        {
+            "title": "SQLAlchemy Pool Tips",
+            "url": "https://docs.sqlalchemy.org/en/20/core/pooling.html",
+            "snippet": "* Release connections promptly.",
+        },
+        {
+            "title": "Fourth Valid Domain",
+            "url": "https://stackoverflow.com/questions/12345",
+            "snippet": "Should be cut because top 3 only.",
+        },
+    ]
+
+    cleaned = research.normalize_sources(raw_sources)
+    assert len(cleaned) == 3
+    assert [s["url"] for s in cleaned] == [
+        "https://docs.python.org/3/library/exceptions.html",
+        "https://realpython.com/null-in-python/",
+        "https://docs.sqlalchemy.org/en/20/core/pooling.html",
+    ]
+
+    first = cleaned[0]
+    assert first["title"] == "Python AttributeError Guide"
+    assert len(first["snippet"]) <= 140
+    assert first["snippet"].endswith("…")
+    for bad in ("#", "*", "[", "]", "(", ")", "`", "\n", "\r"):
+        assert bad not in first["title"]
+        assert bad not in first["snippet"]
+
+    second = cleaned[1]
+    assert second["title"] == "Fixing NoneType Errors"
+    assert second["snippet"] == "Check None Always check if x is None: before attr access."
+    for bad in ("#", "*", "[", "]", "(", ")", "`", "\n", "\r"):
+        assert bad not in second["title"]
+        assert bad not in second["snippet"]
+
+    # PR body & incident report use clean "- [Title](url) - snippet" format
+    proposal = {
+        "incident_id": "inc-md-clean",
+        "summary": "Fix AttributeError",
+        "diff": "--- a/demo_app/checkout_logic.py\n+++ b/demo_app/checkout_logic.py\n",
+        "traceback_info": {"file": "demo_app/checkout_logic.py", "line": 37, "exception": "AttributeError"},
+        "sandbox_test": {"before": {"passed": False}, "after": {"passed": True}},
+        "verification_metrics": {"before": {"p95_ms": 200, "errors": 2}, "after": {"p95_ms": 20, "errors": 0}},
+        "research_sources": raw_sources,
+    }
+    body = pr_body.generate_pr_body(proposal)
+    refs_section = body.split("## References\n", 1)[1].split("\n\n## ", 1)[0]
+    assert f"- [{first['title']}]({first['url']}) - {first['snippet']}" in refs_section
+    assert f"- [{second['title']}]({second['url']}) - {second['snippet']}" in refs_section
+    assert "insecure.example.com" not in refs_section
+    assert "stackoverflow.com" not in refs_section
+    assert "## Heading" not in refs_section
+
+    report_path = codefix.write_incident_report(
+        "inc-md-clean",
+        proposal["traceback_info"],
+        {"diff": proposal["diff"], "explanation": "Added None guard", "model_used": "offline-patcher"},
+        proposal["sandbox_test"],
+        {"requests": 10, "errors": 0, "p95_ms": 20, "recovered": True},
+        {"branch": "fix/inc-md-clean", "committed": True},
+        research_sources=raw_sources,
+    )
+    with open(report_path, "r", encoding="utf-8") as f:
+        report_md = f.read()
+    report_refs = report_md.split("## References\n", 1)[1].split("\n\n## ", 1)[0]
+    assert f"- [{first['title']}]({first['url']}) - {first['snippet']}" in report_refs
+    assert "insecure.example.com" not in report_refs
+
+    # Stale cache entries with markdown are also cleaned when read by research_query
+    cache_path = os.path.join(os.environ["DATA_DIR"], "research_cache.json")
+    with open(cache_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "stale markdown query": {
+                "status": "ok",
+                "query": "stale markdown query",
+                "sources": raw_sources,
+            }
+        }, f)
+    cached_res = research.research_query("stale markdown query", cache_path=cache_path)
+    assert len(cached_res["sources"]) == 3
+    assert cached_res["sources"][0]["title"] == "Python AttributeError Guide"
+    assert "#" not in cached_res["sources"][0]["snippet"]

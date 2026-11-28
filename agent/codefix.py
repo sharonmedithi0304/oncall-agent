@@ -514,15 +514,7 @@ def write_incident_report(
     report_path = os.path.join(reports_dir, f"{incident_id}.md")
 
     sources = research_sources if research_sources is not None else (patch_info.get("research_sources") or [])
-    if sources:
-        refs_md = "\n".join(
-            f"- [{s.get('title') or s.get('url')}]({s.get('url')})"
-            + (f" — {s.get('snippet')}" if s.get("snippet") else "")
-            for s in sources
-            if s.get("url")
-        )
-    else:
-        refs_md = "- No external research sources consulted (research unavailable)."
+    refs_md = research.format_sources_markdown(sources)
 
     now_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
     md_content = f"""# Incident Report: {incident_id}

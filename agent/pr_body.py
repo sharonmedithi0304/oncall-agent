@@ -1,6 +1,11 @@
 import os
 from typing import Dict, Any, Optional, List
 
+try:
+    from agent import research
+except ImportError:
+    import research
+
 def generate_pr_body(
     proposal_or_incident_id: Any = None,
     summary: str = "",
@@ -83,16 +88,7 @@ def generate_pr_body(
     report_id = incident_report_id or incident_id
     chain_hash = audit_chain_hash or "genesis"
 
-    sources = research_sources or []
-    if sources:
-        refs_md = "\n".join(
-            f"- [{s.get('title') or s.get('url')}]({s.get('url')})"
-            + (f" — {s.get('snippet')}" if s.get("snippet") else "")
-            for s in sources
-            if s.get("url")
-        )
-    else:
-        refs_md = "- No external research sources consulted (research unavailable)."
+    refs_md = research.format_sources_markdown(research_sources)
 
     body = f"""## Summary
 {summary}

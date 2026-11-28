@@ -3,6 +3,7 @@ import os
 import re
 import time
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -40,14 +41,133 @@ def _headers(api_key: str) -> Dict[str, str]:
     }
 
 
-def _one_line_snippet(text: str, max_len: int = 180) -> str:
-    """Normalize text into a clean single-line snippet."""
+SNIPPET_MAX_LEN = 140
+TITLE_MAX_LEN = 120
+
+
+def _clean_markdown_text(text: Any) -> str:
+    """Strip markdown syntax (#, *, [], (), backticks, links, newlines) into plain text."""
     if not text:
         return ""
-    cleaned = re.sub(r"\s+", " ", str(text)).strip()
-    if len(cleaned) <= max_len:
-        return cleaned
-    return cleaned[: max_len - 1].rstrip() + "…"
+    s = str(text)
+    # Replace markdown images/links with their visible label before stripping brackets/parens
+    s = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", s)
+    # Strip leading list/blockquote markers at line starts
+    s = re.sub(r"(?m)^\s*(?:[-+>]+|\d+\.)\s+", "", s)
+    # Replace newlines and tabs with spaces so adjacent lines don't merge words
+    s = re.sub(r"[\r\n\t]+", " ", s)
+    # Strip remaining #, *, [], (), and backticks
+    s = re.sub(r"[#*\[\]()\`]", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _truncate_text(text: str, max_len: int) -> str:
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 1].rstrip() + "…"
+
+
+def _one_line_snippet(text: Any, max_len: int = SNIPPET_MAX_LEN) -> str:
+    """Normalize text into a clean single-line plain-text snippet."""
+    cleaned = _clean_markdown_text(text)
+    if not cleaned:
+        return ""
+    return _truncate_text(cleaned, max_len)
+
+
+def _clean_url(raw_url: Any) -> str:
+    """Extract and validate a plain https URL; return '' if invalid."""
+    if not raw_url:
+        return ""
+    s = str(raw_url).strip()
+    m = re.search(r"\[[^\]]*\]\((https://[^)\s]+)\)", s, flags=re.IGNORECASE)
+    if m:
+        s = m.group(1).strip()
+    elif s.startswith("<") and s.endswith(">"):
+        s = s[1:-1].strip()
+    if not s or any(ch.isspace() for ch in s) or any(ch in s for ch in "*[]`\r\n"):
+        return ""
+    parsed = urlparse(s)
+    if parsed.scheme.lower() != "https" or not parsed.netloc or not parsed.hostname:
+        return ""
+    if "." not in parsed.hostname:
+        return ""
+    return s
+
+
+def _extract_domain(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def normalize_source(src: Any) -> Optional[Dict[str, str]]:
+    """
+    Normalize a single source entry into {"title", "url", "snippet"}.
+    Returns None if the source does not have a valid https URL.
+    """
+    if isinstance(src, str):
+        raw_str = src.strip()
+        m = re.search(r"\[([^\]]*)\]\((https://[^)\s]+)\)", raw_str, flags=re.IGNORECASE)
+        if m:
+            src = {"title": m.group(1), "url": m.group(2), "snippet": ""}
+        else:
+            src = {"title": "", "url": raw_str, "snippet": ""}
+    if not isinstance(src, dict):
+        return None
+
+    url = _clean_url(src.get("url"))
+    if not url:
+        return None
+
+    domain = _extract_domain(url)
+    title = _one_line_snippet(src.get("title") or "", max_len=TITLE_MAX_LEN)
+    if not title:
+        title = domain or url
+
+    raw_snippet = src.get("snippet")
+    if raw_snippet is None:
+        raw_snippet = src.get("description")
+    snippet = _one_line_snippet(raw_snippet or "", max_len=SNIPPET_MAX_LEN)
+
+    return {"title": title, "url": url, "snippet": snippet}
+
+
+def normalize_sources(sources: Any, limit: int = 3) -> List[Dict[str, str]]:
+    """
+    Normalize sources, drop entries without valid https URLs,
+    de-duplicate by domain, and keep at most `limit` items.
+    """
+    if not isinstance(sources, list):
+        return []
+    cleaned: List[Dict[str, str]] = []
+    seen_domains = set()
+    for item in sources:
+        norm = normalize_source(item)
+        if not norm:
+            continue
+        domain = _extract_domain(norm["url"])
+        if domain in seen_domains:
+            continue
+        seen_domains.add(domain)
+        cleaned.append(norm)
+        if len(cleaned) >= limit:
+            break
+    return cleaned
+
+
+def format_sources_markdown(sources: Any, limit: int = 3) -> str:
+    """Format normalized sources as a clean markdown list of '- [Title](url) - snippet'."""
+    clean_sources = normalize_sources(sources, limit=limit)
+    if not clean_sources:
+        return "- No external research sources consulted (research unavailable)."
+    lines = []
+    for s in clean_sources:
+        line = f"- [{s['title']}]({s['url']})"
+        if s.get("snippet"):
+            line += f" - {s['snippet']}"
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def _load_cache(cache_path: Optional[str] = None) -> Dict[str, Any]:
@@ -142,19 +262,16 @@ def search_olostep(
         data = resp.json()
 
     links = (data.get("result") or {}).get("links") or []
-    sources: List[Dict[str, str]] = []
+    raw_sources: List[Dict[str, str]] = []
     for item in links:
         if not isinstance(item, dict):
             continue
-        item_url = (item.get("url") or "").strip()
-        if not item_url:
-            continue
-        title = _one_line_snippet(item.get("title") or item_url, max_len=120)
-        snippet = _one_line_snippet(item.get("description") or item.get("snippet") or "", max_len=180)
-        sources.append({"title": title, "url": item_url, "snippet": snippet})
-        if len(sources) >= 3:
-            break
-    return sources
+        raw_sources.append({
+            "title": item.get("title") or "",
+            "url": item.get("url") or "",
+            "snippet": item.get("description") or item.get("snippet") or "",
+        })
+    return normalize_sources(raw_sources, limit=3)
 
 
 def answers_olostep(
@@ -190,13 +307,13 @@ def answers_olostep(
     if isinstance(raw_json, str) and raw_json.strip():
         try:
             parsed = json.loads(raw_json)
-            summary = _one_line_snippet(parsed.get("summary") or "", max_len=180)
+            summary = _one_line_snippet(parsed.get("summary") or "", max_len=SNIPPET_MAX_LEN)
             for s in parsed.get("sources") or []:
                 if isinstance(s, dict) and s.get("url") and s.get("url") != "NOT_FOUND":
                     sources.append({
-                        "title": _one_line_snippet(s.get("title") or s["url"], max_len=120),
+                        "title": s.get("title") or "",
                         "url": str(s["url"]).strip(),
-                        "snippet": _one_line_snippet(s.get("snippet") or summary, max_len=180),
+                        "snippet": s.get("snippet") or summary,
                     })
         except Exception:
             pass
@@ -205,18 +322,18 @@ def answers_olostep(
         for s in result.get("sources") or []:
             if isinstance(s, dict) and s.get("url"):
                 sources.append({
-                    "title": _one_line_snippet(s.get("title") or s["url"], max_len=120),
+                    "title": s.get("title") or "",
                     "url": str(s["url"]).strip(),
-                    "snippet": summary or _one_line_snippet(s.get("title") or "", max_len=180),
+                    "snippet": s.get("snippet") or summary,
                 })
             elif isinstance(s, str) and s.strip():
                 sources.append({
-                    "title": s.strip(),
+                    "title": "",
                     "url": s.strip(),
                     "snippet": summary or "Referenced by Olostep Answers",
                 })
 
-    return {"summary": summary, "sources": sources[:3]}
+    return {"summary": summary, "sources": normalize_sources(sources, limit=3)}
 
 
 def scrape_url(
@@ -244,16 +361,19 @@ def scrape_url(
     result = data.get("result") or {}
     md = result.get("markdown_content") or result.get("text_content") or ""
     meta = result.get("page_metadata") or {}
-    title = _one_line_snippet(meta.get("title") or url_to_scrape, max_len=120)
+    title = _one_line_snippet(meta.get("title") or url_to_scrape, max_len=TITLE_MAX_LEN)
     # Pick first meaningful non-heading line for a one-line snippet
     snippet = ""
     for line in md.splitlines():
-        clean = line.strip().lstrip("#").strip()
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        clean = _clean_markdown_text(stripped)
         if len(clean) >= 20:
-            snippet = _one_line_snippet(clean, max_len=180)
+            snippet = _one_line_snippet(clean, max_len=SNIPPET_MAX_LEN)
             break
     if not snippet:
-        snippet = _one_line_snippet(md, max_len=180)
+        snippet = _one_line_snippet(md, max_len=SNIPPET_MAX_LEN)
 
     return {
         "title": title,
@@ -284,11 +404,11 @@ def research_query(
             "cached": False,
         }
 
-    # Check cache first
+    # Check cache first (always normalize on read in case older entries contain raw markdown)
     cache = _load_cache(cache_path)
     if normalized_query in cache and isinstance(cache[normalized_query], dict):
         cached_entry = cache[normalized_query]
-        sources = (cached_entry.get("sources") or [])[:3]
+        sources = normalize_sources(cached_entry.get("sources") or [], limit=3)
         return {
             "status": cached_entry.get("status", "ok"),
             "query": normalized_query,
@@ -325,15 +445,7 @@ def research_query(
                     except Exception:
                         pass
 
-        top_sources = [
-            {
-                "title": _one_line_snippet(s.get("title") or s.get("url") or "Reference", max_len=120),
-                "url": str(s.get("url") or "").strip(),
-                "snippet": _one_line_snippet(s.get("snippet") or s.get("title") or "", max_len=180),
-            }
-            for s in sources[:3]
-            if s.get("url")
-        ]
+        top_sources = normalize_sources(sources, limit=3)
 
         entry = {
             "status": "ok" if top_sources else "no_results",
