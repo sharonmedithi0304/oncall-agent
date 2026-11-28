@@ -288,7 +288,7 @@ export default function App() {
       <div className="pointer-events-none absolute -bottom-40 left-1/3 h-[26rem] w-[26rem] rounded-full bg-teal-500/15 blur-[120px]" />
 
       <div className="relative flex h-full gap-5 p-5">
-        <Sidebar tab={tab} setTab={setTab} online={st.online} mode={st.mode} onResetDemoData={handleResetDemoData} />
+        <Sidebar tab={tab} setTab={setTab} online={st.online} mode={st.mode} demoMode={Boolean(st.demo_mode)} onResetDemoData={handleResetDemoData} />
 
         <main className="flex-1 h-full overflow-y-auto pr-1 pb-10">
           {tab === 'audit_policy' ? (

@@ -7,10 +7,27 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from fastapi import FastAPI, HTTPException, Body, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n, research
 
+APP_VERSION = "1.0.0"
+_START_TIME = time.time()
+DASHBOARD_DIST = os.path.join(ROOT_DIR, "dashboard", "dist")
+
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "dev-secret")
-if "WEBHOOK_SECRET" not in os.environ:
+
+
+def is_demo_mode() -> bool:
+    return str(os.environ.get("DEMO_MODE", "")).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _get_env_webhook_secret() -> str:
+    return (os.environ.get("WEBHOOK_SECRET") or "").strip()
+
+
+if is_demo_mode() and (not _get_env_webhook_secret() or _get_env_webhook_secret() == "dev-secret"):
+    print("[WARNING] DEMO_MODE=true without custom WEBHOOK_SECRET; webhook ingest (/api/ingest/*) is disabled and refuses 'dev-secret'.")
+elif "WEBHOOK_SECRET" not in os.environ:
     print("[WARNING] WEBHOOK_SECRET not set in environment, defaulting to 'dev-secret'")
 
 INCIDENTS = []
@@ -42,10 +59,42 @@ BENCHMARK_STATUS = {
 benchmark_lock = threading.Lock()
 
 
+RATE_LIMIT_MAX_WRITES = 30
+RATE_LIMIT_WINDOW_S = 60.0
+_RATE_LIMIT_BUCKETS = {}
+_rate_limit_lock = threading.Lock()
+DEMO_RESET_INTERVAL_S = 30 * 60
+
+
+def reset_rate_limiter():
+    """Clear in-memory write rate limit buckets (used in tests and resets)."""
+    with _rate_limit_lock:
+        _RATE_LIMIT_BUCKETS.clear()
+
+
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("X-Forwarded-For")
+    if xff:
+        return xff.split(",")[0].strip() or "unknown"
+    return request.client.host if request.client else "unknown"
+
+
 def verify_webhook_secret(request: Request):
     """Enforce X-Webhook-Secret header authentication."""
+    env_secret = _get_env_webhook_secret()
+    if is_demo_mode():
+        if not env_secret or env_secret == "dev-secret":
+            print("[WARNING] Webhook ingest refused in DEMO_MODE: WEBHOOK_SECRET must be set to a non-default secret.")
+            raise HTTPException(
+                503,
+                "Webhook ingest disabled in DEMO_MODE: WEBHOOK_SECRET must be set and cannot be 'dev-secret'",
+            )
+        expected = env_secret
+    else:
+        expected = env_secret or WEBHOOK_SECRET
+
     secret = request.headers.get("X-Webhook-Secret")
-    if not secret or secret != WEBHOOK_SECRET:
+    if not secret or secret != expected:
         raise HTTPException(401, "Invalid or missing X-Webhook-Secret header")
 
 
@@ -291,6 +340,35 @@ def _run_benchmark_task(rounds=3, seed=42):
 
 _watcher_thread = None
 _traffic_thread = None
+_demo_reset_thread = None
+
+
+def _demo_auto_reset_loop():
+    last_reset = time.monotonic()
+    while True:
+        time.sleep(30)
+        if not is_demo_mode():
+            last_reset = time.monotonic()
+            continue
+        if (time.monotonic() - last_reset) >= DEMO_RESET_INTERVAL_S:
+            last_reset = time.monotonic()
+            try:
+                print("[DEMO_MODE] Auto-resetting demo data (30-minute interval)")
+                reset_demo_data()
+                try:
+                    core.reset()
+                except Exception:
+                    pass
+            except Exception as exc:
+                print(f"[DEMO_MODE] Auto-reset failed: {exc}")
+
+
+def ensure_demo_reset_started():
+    global _demo_reset_thread
+    if is_demo_mode():
+        if _demo_reset_thread is None or not _demo_reset_thread.is_alive():
+            _demo_reset_thread = threading.Thread(target=_demo_auto_reset_loop, daemon=True)
+            _demo_reset_thread.start()
 
 
 def ensure_watcher_started():
@@ -312,6 +390,7 @@ def ensure_traffic_started():
 async def lifespan(app):
     ensure_traffic_started()
     ensure_watcher_started()
+    ensure_demo_reset_started()
     telegram_bot.start_bot_polling()
     yield
     telegram_bot.stop_bot_polling()
@@ -320,9 +399,34 @@ async def lifespan(app):
 app = FastAPI(title="On-call agent API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+
+@app.middleware("http")
+async def demo_rate_limit_middleware(request: Request, call_next):
+    if (
+        is_demo_mode()
+        and request.url.path.startswith("/api")
+        and request.method not in ("GET", "HEAD", "OPTIONS")
+    ):
+        ip = _client_ip(request)
+        now = time.monotonic()
+        cutoff = now - RATE_LIMIT_WINDOW_S
+        with _rate_limit_lock:
+            bucket = [ts for ts in _RATE_LIMIT_BUCKETS.get(ip, []) if ts > cutoff]
+            if len(bucket) >= RATE_LIMIT_MAX_WRITES:
+                _RATE_LIMIT_BUCKETS[ip] = bucket
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded (max 30 write requests per minute in DEMO_MODE)."},
+                )
+            bucket.append(now)
+            _RATE_LIMIT_BUCKETS[ip] = bucket
+    return await call_next(request)
+
+
 # Also ensure background workers run even if lifespan is not triggered by host server
 ensure_traffic_started()
 ensure_watcher_started()
+ensure_demo_reset_started()
 telegram_bot.start_bot_polling()
 
 
@@ -552,12 +656,23 @@ def rollback_fix(body: dict = Body(default={})):
 # CORE CONTROL ENDPOINTS
 # ==============================================================================
 
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "version": APP_VERSION,
+        "demo_mode": is_demo_mode(),
+        "uptime": round(time.time() - _START_TIME, 2),
+    }
+
+
 @app.get("/api/state")
 def state():
     base = {
         "mode": dg.mode(),
         "memory_count": len(memory.load()),
         "has_codefix": bool(CURRENT_CODEFIX.get("proposal")),
+        "demo_mode": is_demo_mode(),
     }
     try:
         return {"online": True, **base, **core.status()}
@@ -1209,3 +1324,35 @@ def restore_bug_endpoint():
         return {"ok": True}
     except Exception as e:
         raise HTTPException(502, f"Failed to restore bug: {e}")
+
+
+# ==============================================================================
+# SINGLE-PORT PRODUCTION STATIC DASHBOARD & SPA FALLBACK
+# ==============================================================================
+
+def _serve_dashboard_path(full_path: str = ""):
+    if full_path == "api" or full_path.startswith("api/") or full_path == "v1" or full_path.startswith("v1/"):
+        raise HTTPException(404, "Not found")
+
+    dist_root = os.path.abspath(DASHBOARD_DIST)
+    index_file = os.path.join(dist_root, "index.html")
+    if not os.path.isfile(index_file):
+        raise HTTPException(404, "Dashboard build not found (run npm run build in dashboard/)")
+
+    rel = full_path.lstrip("/")
+    if rel:
+        candidate = os.path.abspath(os.path.join(dist_root, rel))
+        if (candidate == dist_root or candidate.startswith(dist_root + os.sep)) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+
+    return FileResponse(index_file)
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard_root():
+    return _serve_dashboard_path("")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_dashboard_spa(full_path: str):
+    return _serve_dashboard_path(full_path)

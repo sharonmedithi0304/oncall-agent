@@ -9,7 +9,7 @@ const items = [
   { id: 'benchmark', label: 'Benchmark', icon: BarChart3 },
 ]
 
-export default function Sidebar({ tab, setTab, online, mode, onResetDemoData }) {
+export default function Sidebar({ tab, setTab, online, mode, demoMode = false, onResetDemoData }) {
   const [resetting, setResetting] = useState(false)
 
   const handleResetDemoData = async () => {
@@ -36,7 +36,17 @@ export default function Sidebar({ tab, setTab, online, mode, onResetDemoData }) 
           <Siren size={20} />
         </div>
         <div>
-          <p className="font-bold leading-tight">OnCall AI</p>
+          <div className="flex items-center gap-2">
+            <p className="font-bold leading-tight">OnCall AI</p>
+            {demoMode && (
+              <span
+                className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30"
+                title="Public demo mode: rate-limited writes, git push/PR disabled, auto-resets every 30m"
+              >
+                Demo mode
+              </span>
+            )}
+          </div>
           <p className="text-xs text-white/50">Autonomous SRE</p>
         </div>
       </div>

@@ -1,6 +1,51 @@
-# OnCall AI: autonomous on-call engineer
+# OnCall AI: Autonomous On-Call Engineer
 
-Breaks a real service, finds the root cause from logs, asks for approval, applies a fix, and proves recovery with numbers. Remembers failed fixes so it never repeats them.
+OnCall AI is an autonomous incident-response and self-healing SRE agent that watches a live checkout service, ingests multi-source alerts (Datadog, Sentry, Prometheus, CloudWatch, OTLP), diagnoses root causes using Gemini or offline heuristics plus Olostep web research and past-incident memory, gates changes through a risk-tiered policy engine and human approval (Dashboard, Telegram, or propose-only MCP), verifies recovery under live traffic bursts with automatic rollback, and records every step in a SHA-256 hash-chained audit trail.
+
+## Quick Start in 3 Commands (Docker)
+
+```bash
+cp .env.example .env        # optional: add GEMINI_API_KEY, OLOSTEP_API_KEY, TELEGRAM_BOT_TOKEN, etc.
+docker compose up --build   # builds React dashboard + starts demo_app (:8000) & agent API (:8001)
+# Open http://localhost:8001
+```
+
+Single-port production mode serves the built React dashboard at `/` and all API endpoints under `/api` on port `8001` (`$PORT`).
+
+## Results
+
+Measured by the controlled A/B benchmark ([`benchmark/run.py`](benchmark/run.py), 3 rounds x 6 fault types = 18 incidents per arm, `seed=42`, stored in [`benchmark/results.json`](benchmark/results.json)):
+
+| Metric | Memory OFF | Memory ON | Delta |
+|---|---|---|---|
+| **First-try success rate** | **16.7%** (`0.167`) | **72.2%** (`0.722`, 100% in Rounds 2–3) | **+55.5 pts** |
+| **Average wrong attempts** | **1.67** | **0.56** | **-66%** |
+| **Average time to fix** | **3.53s** | **1.50s** | **-58%** |
+
+> Headline from `benchmark/results.json`: *"Memory cut wrong attempts by 66% and time-to-fix by 58%"*.
+
+## Key Features
+
+- **Single-Port Production Server**: [`start.py`](start.py) runs internal `demo_app` (`:8000`) and public `agent.api` (`:$PORT`, default `8001`) serving `dashboard/dist` at `/` with SPA fallback and `/api/health`.
+- **6 Infrastructure Faults + Real Source Code Patching**: Diagnoses & remediates runtime faults (`pool_exhaustion`, `slow_query`, `bad_deploy`, `memory_leak`, `downstream_timeout`, `cache_disabled`) and source-code tracebacks (`demo_app/checkout_logic.py`) verified inside an isolated `pytest` sandbox.
+- **Policy-Gated & Human-in-the-Loop**: Risk tiers (`policies.yaml`), Dashboard & 2-way Telegram approval, automatic pre-fix snapshots + rollback on SLO failure, and propose-only MCP server (`agent/mcp_server.py`).
+- **Tamper-Evident Audit & Citations**: SHA-256 hash-chained `audit.log` (`/api/audit/verify`), normalized Olostep troubleshooting citations (`agent/research.py`), 10-section GitHub PR bodies (`agent/pr_body.py`), and Markdown incident reports.
+- **Public Demo Safety (`DEMO_MODE=true`)**: Blocks remote git pushes/PRs, enforces 30 write-requests/min per-IP rate limiting on `/api`, rejects webhook ingest without a non-default `WEBHOOK_SECRET`, auto-resets demo data every 30 minutes, and shows a **Demo mode** badge in the sidebar.
+
+## Documentation
+
+- [Architecture & Safety Design](docs/ARCHITECTURE.md) — End-to-end Mermaid pipeline and safety guarantees.
+- [Deployment Guide](docs/DEPLOY.md) — Step-by-step instructions for Render (`render.yaml`) and Docker on any VPS.
+- [MCP Server Guide](docs/mcp.md) — Connecting Claude Desktop / Antigravity over `stdio` (propose-only).
+
+## Judging Criteria Map
+
+| Criteria | What It Demonstrates | Where in the Repo |
+|---|---|---|
+| **Live on real problem** | Fault injection + live FastAPI checkout service, OTLP/webhook ingestion, real `checkout_logic.py` traceback patching & hot-reload, single-port Docker/Render deployment | [`demo_app/main.py`](demo_app/main.py), [`agent/codefix.py`](agent/codefix.py), [`start.py`](start.py), [`Dockerfile`](Dockerfile), [`render.yaml`](render.yaml) |
+| **Evidence** | Controlled 18-incident A/B benchmark (`results.json`, `results.csv`), live p95/error verification bursts, sandbox `pytest` before/after output, SHA-256 hash-chained audit log | [`benchmark/results.json`](benchmark/results.json), [`agent/audit.py`](agent/audit.py), [`tests/`](tests/) |
+| **Ambition** | Full autonomous loop: multi-source ingest -> Olostep research + memory recall -> Gemini/offline diagnosis -> policy engine -> Telegram/Dashboard/MCP -> sandbox patch -> PR & incident report | [`agent/api.py`](agent/api.py), [`agent/research.py`](agent/research.py), [`agent/telegram_bot.py`](agent/telegram_bot.py), [`agent/mcp_server.py`](agent/mcp_server.py) |
+| **Company potential** | Multi-service registry (`services.yaml`), configurable risk tiers (`policies.yaml`), signed n8n webhooks, Datadog/Sentry/Prometheus/CloudWatch adapters, public `DEMO_MODE` safety guards | [`services.yaml`](services.yaml), [`policies.yaml`](policies.yaml), [`agent/ingest.py`](agent/ingest.py), [`agent/n8n.py`](agent/n8n.py) |
 
 ## Supported Faults & Remediation
 

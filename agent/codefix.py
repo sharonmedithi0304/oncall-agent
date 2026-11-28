@@ -329,8 +329,14 @@ def apply_patch_to_file(diff_text: str, target_rel_path: str = "demo_app/checkou
         print(f"[codefix] hot reload notification: {e}")
 
 
+def is_demo_mode() -> bool:
+    return str(os.environ.get("DEMO_MODE", "")).strip().lower() in ("1", "true", "yes", "on")
+
+
 def _run_git_cmd(args: list, cwd: str = None) -> subprocess.CompletedProcess:
     """Helper to run git commands with error capture."""
+    if is_demo_mode() and args and args[0] in ("push", "fetch", "pull", "clone", "ls-remote"):
+        raise RuntimeError("Remote git commands are disabled in DEMO_MODE")
     repo_dir = cwd or os.environ.get("GIT_REPO_DIR", ROOT_DIR)
     return subprocess.run(["git"] + args, cwd=repo_dir, capture_output=True, text=True)
 
@@ -434,6 +440,10 @@ def handle_git_pr(
         _run_git_cmd(["add", file_path])
         _run_git_cmd(["commit", "-m", commit_msg])
         git_info["committed"] = True
+
+        if is_demo_mode():
+            git_info["reason"] = "Disabled in DEMO_MODE (git push and GitHub PR creation blocked)"
+            return git_info
 
         # Check for remote
         origin_url = get_git_remote_url()

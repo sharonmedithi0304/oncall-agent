@@ -1,5 +1,7 @@
+const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
+
 async function call(path, method = 'GET', body) {
-  const res = await fetch(path, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -10,6 +12,7 @@ async function call(path, method = 'GET', body) {
 }
 
 export const api = {
+  health: () => call('/api/health'),
   state: () => call('/api/state'),
   breakIt: (fault = 'pool_exhaustion') => call(`/api/break?fault=${encodeURIComponent(fault)}`, 'POST'),
   reset: () => call('/api/reset', 'POST'),
