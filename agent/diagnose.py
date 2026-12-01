@@ -1,4 +1,4 @@
-import os, json, time
+import hashlib, os, json, threading, time
 from collect import collect
 from memory import recall, as_prompt, signature
 
@@ -18,26 +18,55 @@ ACTIONS = [
     "investigate",
 ]
 
+# Smallest, fastest models first
 MODELS = [
-    os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
-    "gemini-3.7-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.7-flash",
+    "gemini-3.8-flash",
 ]
 
-PROMPT = """You are an on-call SRE agent. From the incident evidence and past incidents, return ONLY JSON:
-{"root_cause": str, "confidence": number 0-1, "evidence_used": [str], "action": one of %s, "proposed_fix": str, "why_plan_changed": str}
-Actions:
-- rollback_config: revert config change when connection hold/timeout was modified (cures pool exhaustion)
-- scale_pool: raise DB pool size
-- restart_service: restart app to clear memory leak / flush state (cures memory leak)
-- add_index: add DB index when slow table scans occur (cures slow query)
-- rollback_deploy: rollback bad code deploy when version changed or null pointer exceptions occur (cures bad deploy)
-- enable_circuit_breaker: enable circuit breaker for failing downstream timeouts (cures downstream timeout)
-- enable_cache: enable cache when cache disabled causes direct DB latency (cures cache disabled)
-Rules: never choose an action that FAILED in a past incident; prefer an action that WORKED. In why_plan_changed explain how past incidents changed your plan ("No past incidents, first-principles guess" if none).
-""" % ACTIONS
+GEMINI_REQUEST_TIMEOUT_S = 12.0
+DIAGNOSIS_TIME_BUDGET_S = 20.0
+OLOSTEP_TIME_BUDGET_S = 8.0
+GEMINI_CACHE_TTL_S = 300.0
+MAX_OUTPUT_TOKENS = 400
+RESEARCH_SNIPPET_MAX_CHARS = 200
+
+_GEMINI_CACHE = {}
+_gemini_cache_lock = threading.Lock()
+
+_RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "root_cause": {"type": "STRING"},
+        "confidence": {"type": "NUMBER"},
+        "evidence_used": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "action": {"type": "STRING", "enum": ACTIONS},
+        "proposed_fix": {"type": "STRING"},
+        "why_plan_changed": {"type": "STRING"},
+    },
+    "required": [
+        "root_cause",
+        "confidence",
+        "evidence_used",
+        "action",
+        "proposed_fix",
+        "why_plan_changed",
+    ],
+}
+
+PROMPT = (
+    "You are an on-call SRE agent. Return ONLY JSON with keys: "
+    "root_cause, confidence (0-1), evidence_used ([str]), action (one of "
+    + ", ".join(ACTIONS)
+    + "), proposed_fix, why_plan_changed. "
+    "Rules: never pick an action that FAILED in past incidents; prefer an action that WORKED. "
+    "Actions: rollback_config (pool hold/config), scale_pool (raise DB pool), "
+    "restart_service (memory leak), add_index (slow query), rollback_deploy (bad deploy/NullReference), "
+    "enable_circuit_breaker (downstream timeout), enable_cache (cache disabled)."
+)
 
 FIX_DESCRIPTIONS = {
     "rollback_config": "Roll back the last config change (connections held too long).",
@@ -169,26 +198,169 @@ def heuristic(ev, past, tried=None, external_source=None):
     }
 
 
-def _llm(ev, past):
+def _get_models():
+    override = (os.environ.get("GEMINI_MODEL") or "").strip()
+    ordered = ([override] if override else []) + list(MODELS)
+    seen = set()
+    result = []
+    for m in ordered:
+        if m and m not in seen:
+            seen.add(m)
+            result.append(m)
+    return result
+
+
+def clear_gemini_cache():
+    """Clear the 5-minute in-memory Gemini diagnosis cache."""
+    with _gemini_cache_lock:
+        _GEMINI_CACHE.clear()
+
+
+def _extract_prompt_evidence(ev):
+    top_errors = ev.get("top_errors") or []
+    top_error = ev.get("error_class") or (top_errors[0][0] if top_errors else "none")
+    cfg = ev.get("last_config_change")
+    cfg_summary = None
+    if isinstance(cfg, dict):
+        cfg_summary = {
+            k: cfg[k]
+            for k in ("msg", "pool_hold_s", "pool_size")
+            if k in cfg
+        }
+    return {
+        "top_error": top_error,
+        "symptom": ev.get("symptom_type", "normal"),
+        "version_changed": bool(ev.get("version_changed")),
+        "config_change": cfg_summary,
+        "error_count": ev.get("error_count", 0),
+        "p95_before_ms": ev.get("p95_before_ms", 0),
+        "p95_after_ms": ev.get("p95_after_ms", 0),
+        "has_code_bug": bool(ev.get("has_code_bug")),
+        "code_exception": ev.get("code_exception"),
+    }
+
+
+def _gemini_cache_key(ev, use_memory, past):
+    extracted = _extract_prompt_evidence(ev)
+    past_key = [
+        (m.get("signature"), m.get("action"), bool(m.get("worked")))
+        for m in (past or [])
+    ]
+    payload = json.dumps(
+        {
+            "ev": extracted,
+            "use_memory": bool(use_memory),
+            "past": past_key,
+        },
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _build_short_prompt(ev, past, research_sources=None):
+    extracted = _extract_prompt_evidence(ev)
+    snippets = []
+    for src in (research_sources or [])[:3]:
+        if isinstance(src, dict):
+            snip = str(src.get("snippet") or "")[:RESEARCH_SNIPPET_MAX_CHARS]
+            snippets.append({
+                "title": str(src.get("title") or "")[:80],
+                "snippet": snip,
+            })
+    return (
+        PROMPT
+        + "\nEvidence:\n"
+        + json.dumps(extracted, separators=(",", ":"))
+        + "\nPast:\n"
+        + as_prompt(past)
+        + ("\nResearch:\n" + json.dumps(snippets, separators=(",", ":")) if snippets else "")
+    )
+
+
+def _create_gemini_client(api_key, timeout_s):
     from google import genai
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    text = PROMPT + "\nEvidence:\n" + json.dumps(ev, indent=2) + "\n\nPast similar incidents:\n" + as_prompt(past)
-    for model in MODELS:
-        for _ in range(2):
-            try:
-                r = client.models.generate_content(
-                    model=model, contents=text,
-                    config={"response_mime_type": "application/json"},
-                )
-                d = json.loads(r.text)
-                if d.get("action") not in ACTIONS:
-                    continue
-                d["model_used"] = model
+    from google.genai import types
+    timeout_ms = max(1000, int(timeout_s * 1000))
+    try:
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=timeout_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
+    except TypeError:
+        return genai.Client(api_key=api_key)
+
+
+def _call_with_timeout(fn, timeout_s):
+    done = threading.Event()
+    box = {}
+
+    def _worker():
+        try:
+            box["value"] = fn()
+        except Exception as exc:
+            box["error"] = exc
+        finally:
+            done.set()
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    if not done.wait(timeout=max(0.01, timeout_s)):
+        raise TimeoutError(f"Gemini request exceeded {timeout_s:.1f}s timeout")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def _llm(ev, past, research_sources=None, deadline=None):
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        return None
+
+    total_deadline = deadline if deadline is not None else (time.monotonic() + DIAGNOSIS_TIME_BUDGET_S)
+    prompt = _build_short_prompt(ev, past, research_sources=research_sources)
+    config = {
+        "response_mime_type": "application/json",
+        "response_schema": _RESPONSE_SCHEMA,
+        "max_output_tokens": MAX_OUTPUT_TOKENS,
+    }
+
+    for model in _get_models():
+        remaining = total_deadline - time.monotonic()
+        if remaining <= 0.05:
+            break
+        req_timeout = min(GEMINI_REQUEST_TIMEOUT_S, remaining)
+        try:
+            client = _create_gemini_client(api_key, req_timeout)
+            r = _call_with_timeout(
+                lambda m=model, c=client: c.models.generate_content(
+                    model=m,
+                    contents=prompt,
+                    config=config,
+                ),
+                timeout_s=req_timeout,
+            )
+            d = json.loads(r.text)
+            if isinstance(d, dict) and d.get("action") in ACTIONS:
+                d["model_used"] = model if str(model).startswith("gemini-") else f"gemini-{model}"
                 return d
-            except Exception as e:
-                print(f"[{model}] failed: {str(e)[:80]}")
-                time.sleep(1.5)
+        except Exception as e:
+            print(f"[{model}] failed: {str(e)[:100]}")
+            continue
     return None
+
+
+def _get_cached_olostep_sources(ev, service):
+    try:
+        query = research.build_incident_query(evidence=ev, service=service)
+        cache = research._load_cache()
+        if query in cache and isinstance(cache[query], dict):
+            return research.normalize_sources(cache[query].get("sources") or [], limit=3)
+    except Exception:
+        pass
+    return []
 
 
 def diagnose(
@@ -198,7 +370,12 @@ def diagnose(
     external_source=None,
     service="checkout",
     incident_id=None,
+    force_offline=False,
 ):
+    start_t = time.monotonic()
+    olostep_deadline = start_t + OLOSTEP_TIME_BUDGET_S
+    gemini_deadline = start_t + DIAGNOSIS_TIME_BUDGET_S
+
     ev = collect()
     past = recall(ev, path=memory_path) if use_memory else []
 
@@ -217,34 +394,135 @@ def diagnose(
             d = heuristic(ev, past, tried=tried_actions, external_source=external_source)
             d["memories_recalled"] = len(past)
             d["past"] = past[-3:]
+            d["has_seeded_history"] = any(m.get("source") == "seeded" for m in past)
+            d["skipped_failed_actions"] = []
+            d["wrong_attempts_avoided"] = 0
             d["research_sources"] = []
             d["research_status"] = "research unavailable"
             d["research_query"] = ""
             return ev, d
 
-    d = _llm(ev, past) if os.environ.get("GEMINI_API_KEY") else None
+    # Start Olostep research in parallel (8s cap; never blocks diagnosis)
+    res_holder = {}
+    res_done = threading.Event()
+    if not force_offline:
+        def _run_research():
+            try:
+                res_holder["res"] = research.research_incident(
+                    evidence=ev,
+                    service=service,
+                    incident_id=incident_id,
+                    timeout=OLOSTEP_TIME_BUDGET_S,
+                )
+            except Exception:
+                res_holder["res"] = {"sources": [], "query": "", "status": "research unavailable"}
+            finally:
+                res_done.set()
+
+        threading.Thread(target=_run_research, daemon=True).start()
+    else:
+        res_done.set()
+
+    cached_sources = _get_cached_olostep_sources(ev, service)
+
+    d = None
+    gemini_attempted = False
+    if not force_offline and (os.environ.get("GEMINI_API_KEY") or "").strip():
+        cache_key = _gemini_cache_key(ev, use_memory, past)
+        now_m = time.monotonic()
+        with _gemini_cache_lock:
+            cached = _GEMINI_CACHE.get(cache_key)
+            if cached and (now_m - cached["ts"]) < GEMINI_CACHE_TTL_S:
+                d = json.loads(json.dumps(cached["result"]))
+
+        if d is None:
+            gemini_attempted = True
+            d = _llm(ev, past, research_sources=cached_sources, deadline=gemini_deadline)
+            if d is not None:
+                with _gemini_cache_lock:
+                    _GEMINI_CACHE[cache_key] = {"ts": time.monotonic(), "result": json.loads(json.dumps(d))}
+
     if d is None:
         d = heuristic(ev, past, tried=tried_actions, external_source=external_source)
+        if gemini_attempted:
+            d["model_used"] = "offline-heuristic (Gemini timed out)"
+            d["gemini_fallback"] = True
+
     d["memories_recalled"] = len(past)
     d["past"] = past[-3:]
     d["has_seeded_history"] = any(m.get("source") == "seeded" for m in past)
 
-    # Attach Olostep research sources (never fails diagnosis if missing/unavailable)
-    try:
-        res = research.research_incident(
-            evidence=ev,
-            service=service,
-            incident_id=incident_id,
-        )
+    skipped_failed = []
+    seen_failed = set()
+    chosen_action = d.get("action")
+    for m in past:
+        act = m.get("action")
+        if act and not m.get("worked") and act != chosen_action and act not in seen_failed:
+            seen_failed.add(act)
+            skipped_failed.append(act)
+    d["skipped_failed_actions"] = skipped_failed
+    d["wrong_attempts_avoided"] = len(skipped_failed)
+
+    # Wait at most remaining 8s Olostep budget from start (0s if already elapsed or offline forced)
+    if not force_offline:
+        wait_rem = max(0.0, olostep_deadline - time.monotonic())
+        if wait_rem > 0 and not res_done.is_set():
+            res_done.wait(timeout=wait_rem)
+
+    res = res_holder.get("res") or {}
+    if not res and cached_sources:
+        d["research_sources"] = cached_sources
+        d["research_query"] = research.build_incident_query(evidence=ev, service=service)
+        d["research_status"] = "ok"
+    else:
         d["research_sources"] = res.get("sources") or []
         d["research_query"] = res.get("query") or ""
         d["research_status"] = res.get("status") or "research unavailable"
-    except Exception:
-        d["research_sources"] = []
-        d["research_query"] = ""
-        d["research_status"] = "research unavailable"
 
     return ev, d
+
+
+def diagnose_both(
+    tried_actions=None,
+    memory_path=None,
+    external_source=None,
+    service="checkout",
+    incident_id=None,
+    force_offline=False,
+):
+    """Run Memory OFF and Memory ON diagnoses in parallel."""
+    results = {}
+    errors = {}
+
+    def _run(use_mem, key):
+        try:
+            results[key] = diagnose(
+                use_memory=use_mem,
+                tried_actions=tried_actions,
+                memory_path=memory_path,
+                external_source=external_source,
+                service=service,
+                incident_id=incident_id,
+                force_offline=force_offline,
+            )
+        except Exception as exc:
+            errors[key] = exc
+
+    t_off = threading.Thread(target=_run, args=(False, "off"), daemon=True)
+    t_on = threading.Thread(target=_run, args=(True, "on"), daemon=True)
+    t_off.start()
+    t_on.start()
+    t_off.join()
+    t_on.join()
+
+    if "off" in errors:
+        raise errors["off"]
+    if "on" in errors:
+        raise errors["on"]
+
+    ev_off, d_off = results["off"]
+    ev_on, d_on = results["on"]
+    return {"evidence": ev_on or ev_off, "off": d_off, "on": d_on}
 
 
 if __name__ == "__main__":

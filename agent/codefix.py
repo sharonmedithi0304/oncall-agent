@@ -1,4 +1,4 @@
-import os, sys, json, time, re, shutil, tempfile, subprocess, urllib.request, difflib
+import os, sys, json, time, re, shutil, tempfile, subprocess, urllib.request, difflib, threading
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,11 +29,14 @@ def get_reports_dir() -> str:
     os.makedirs(d, exist_ok=True)
     return d
 
+# Smallest, fastest models first
 MODELS = [
-    os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-    "gemini-2.0-flash",
     "gemini-1.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.5-flash",
 ]
+GEMINI_REQUEST_TIMEOUT_S = 12.0
+CODEFIX_TIME_BUDGET_S = 20.0
 
 
 def parse_traceback(log_path=None):
@@ -195,19 +198,66 @@ def _offline_patch(current_content: str, exc_type: str, func_name: str, rel_path
     }
 
 
+def _get_models():
+    override = (os.environ.get("GEMINI_MODEL") or "").strip()
+    ordered = ([override] if override else []) + list(MODELS)
+    seen = set()
+    out = []
+    for m in ordered:
+        if m and m not in seen:
+            seen.add(m)
+            out.append(m)
+    return out
+
+
+def _create_gemini_client(api_key: str, timeout_s: float):
+    from google import genai
+    from google.genai import types
+    timeout_ms = max(1000, int(timeout_s * 1000))
+    try:
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=timeout_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
+    except TypeError:
+        return genai.Client(api_key=api_key)
+
+
+def _call_with_timeout(fn, timeout_s: float):
+    done = threading.Event()
+    box = {}
+
+    def _worker():
+        try:
+            box["value"] = fn()
+        except Exception as exc:
+            box["error"] = exc
+        finally:
+            done.set()
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    if not done.wait(timeout=max(0.01, timeout_s)):
+        raise TimeoutError(f"Gemini request exceeded {timeout_s:.1f}s timeout")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
 def _gemini_patch(current_content: str, exc_type: str, func_name: str, error_msg: str, raw_tb: str, rel_path: str):
     """
     Calls Gemini API to generate a unified diff and short explanation.
-    Falls back across models in MODELS.
+    Single attempt per model, smallest/fastest first, 12s per-request & 20s total cap.
     """
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
         return None
 
-    try:
-        from google import genai
-        client = genai.Client(api_key=api_key)
-        prompt = f"""You are an on-call SRE and Python software engineer fixing an urgent production bug.
+    deadline = time.monotonic() + CODEFIX_TIME_BUDGET_S
+    prompt = f"""You are an on-call SRE and Python software engineer fixing an urgent production bug.
 File: {rel_path}
 Exception: {exc_type}: {error_msg}
 Function: {func_name}
@@ -229,34 +279,44 @@ Rules:
 - The diff must modify ONLY files in demo_app/.
 - Do NOT include any markdown code fences around the JSON.
 """
-        for model in MODELS:
-            for _ in range(2):
-                try:
-                    r = client.models.generate_content(
-                        model=model,
-                        contents=prompt,
-                        config={"response_mime_type": "application/json"},
-                    )
-                    data = json.loads(r.text)
-                    if data.get("diff") and "---" in data["diff"]:
-                        validate_whitelist(data["diff"])
-                        data["model_used"] = model
-                        return data
-                except Exception as e:
-                    print(f"[{model}] codefix attempt failed: {e}")
-                    time.sleep(1.0)
-    except Exception as e:
-        print(f"Gemini client initialization failed: {e}")
+    config = {"response_mime_type": "application/json", "max_output_tokens": 800}
+
+    for model in _get_models():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.05:
+            break
+        req_timeout = min(GEMINI_REQUEST_TIMEOUT_S, remaining)
+        try:
+            client = _create_gemini_client(api_key, req_timeout)
+            r = _call_with_timeout(
+                lambda m=model, c=client: c.models.generate_content(
+                    model=m,
+                    contents=prompt,
+                    config=config,
+                ),
+                timeout_s=req_timeout,
+            )
+            data = json.loads(r.text)
+            if isinstance(data, dict) and data.get("diff") and "---" in data["diff"]:
+                validate_whitelist(data["diff"])
+                data["model_used"] = model if str(model).startswith("gemini-") else f"gemini-{model}"
+                return data
+        except Exception as e:
+            print(f"[{model}] codefix attempt failed: {e}")
+            continue
     return None
 
 
 def generate_patch(file_path, exc_type, func_name, error_msg, raw_tb, source_content):
     """Generates a patch via Gemini or the offline patcher."""
     rel_path = file_path.replace("\\", "/")
-    if os.environ.get("GEMINI_API_KEY"):
+    if (os.environ.get("GEMINI_API_KEY") or "").strip():
         gemini_res = _gemini_patch(source_content, exc_type, func_name, error_msg, raw_tb, rel_path)
         if gemini_res:
             return gemini_res
+        res = _offline_patch(source_content, exc_type, func_name, rel_path)
+        res["model_used"] = "offline-patcher (Gemini timed out)"
+        return res
 
     # Offline deterministic patcher
     return _offline_patch(source_content, exc_type, func_name, rel_path)

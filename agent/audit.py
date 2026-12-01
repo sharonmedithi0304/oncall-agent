@@ -3,6 +3,8 @@ import json
 import time
 import uuid
 import hashlib
+import shutil
+import tempfile
 import threading
 from typing import Optional, List, Dict, Any
 
@@ -173,6 +175,9 @@ def verify_audit_chain(log_path: Optional[str] = None) -> Dict[str, Any]:
                 "verified": False,
                 "total_entries": len(entries),
                 "tampered_index": i,
+                "stored_hash": prev_hash,
+                "computed_hash": expected_prev,
+                "mismatch_type": "prev_hash",
                 "error": (
                     f"Chain broken at entry index {i} (line {line_num + 1}): "
                     f"prev_hash '{prev_hash}' does not match expected '{expected_prev}'"
@@ -186,6 +191,9 @@ def verify_audit_chain(log_path: Optional[str] = None) -> Dict[str, Any]:
                 "verified": False,
                 "total_entries": len(entries),
                 "tampered_index": i,
+                "stored_hash": stored_hash,
+                "computed_hash": computed_hash,
+                "mismatch_type": "entry_hash",
                 "error": (
                     f"Tamper detected at entry index {i} (line {line_num + 1}): "
                     f"stored hash '{stored_hash}' does not match recomputed '{computed_hash}'"
@@ -199,4 +207,84 @@ def verify_audit_chain(log_path: Optional[str] = None) -> Dict[str, Any]:
         "total_entries": len(entries),
         "error": None,
         "tampered_index": None,
+    }
+
+
+def run_tamper_test(log_path: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Copy the audit log to a temporary file, alter one entry in the COPY,
+    run verify_audit_chain on the copy, and return the broken-chain proof.
+    Never modifies the real audit log.
+    """
+    real_path = log_path or get_default_audit_log()
+    used_sample_copy = False
+    temp_fd, temp_path = tempfile.mkstemp(prefix="audit_tamper_", suffix=".log")
+    os.close(temp_fd)
+
+    try:
+        has_entries = False
+        if os.path.exists(real_path):
+            with _audit_lock:
+                shutil.copyfile(real_path, temp_path)
+            with open(temp_path, "r", encoding="utf-8") as f:
+                lines = [ln for ln in f.readlines() if ln.strip()]
+            has_entries = len(lines) > 0
+
+        if not has_entries:
+            # Real log has no entries yet; populate ONLY the temporary copy so real log stays untouched.
+            used_sample_copy = True
+            with open(temp_path, "w", encoding="utf-8") as f:
+                f.write("")
+            record_audit_event(
+                "detected",
+                incident_id="inc-tamper-demo",
+                actor="system:watcher",
+                details={"p95_ms": 1420, "errors": 4},
+                log_path=temp_path,
+            )
+            record_audit_event(
+                "verified",
+                incident_id="inc-tamper-demo",
+                actor="system:verification",
+                details={"recovered": True, "p95_ms": 24, "errors": 0},
+                log_path=temp_path,
+            )
+            with open(temp_path, "r", encoding="utf-8") as f:
+                lines = [ln for ln in f.readlines() if ln.strip()]
+
+        target_idx = 1 if len(lines) > 1 else 0
+        entry = json.loads(lines[target_idx])
+        original_actor = entry.get("actor", "system")
+        tampered_actor = f"{original_actor}:TAMPERED"
+        entry["actor"] = tampered_actor
+        lines[target_idx] = json.dumps(entry) + "\n"
+
+        with open(temp_path, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+
+        copy_result = verify_audit_chain(temp_path)
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except Exception:
+                pass
+
+    real_result = verify_audit_chain(real_path)
+
+    return {
+        "tamper_detected": not copy_result.get("verified", True),
+        "verified": copy_result.get("verified", False),
+        "total_entries": copy_result.get("total_entries", 0),
+        "tampered_index": copy_result.get("tampered_index"),
+        "stored_hash": copy_result.get("stored_hash"),
+        "computed_hash": copy_result.get("computed_hash"),
+        "mismatch_type": copy_result.get("mismatch_type"),
+        "error": copy_result.get("error"),
+        "tampered_field": "actor",
+        "original_value": original_actor,
+        "altered_value": tampered_actor,
+        "used_sample_copy": used_sample_copy,
+        "real_log_verified": real_result.get("verified", True),
+        "real_log_total_entries": real_result.get("total_entries", 0),
     }

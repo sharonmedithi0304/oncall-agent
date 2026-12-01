@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LayoutDashboard, BrainCircuit, BarChart3, Siren, Wifi, WifiOff, Sparkles, ShieldCheck, RotateCcw, DatabaseZap, Eraser } from 'lucide-react'
+import { LayoutDashboard, BrainCircuit, BarChart3, Siren, Wifi, WifiOff, Sparkles, ShieldCheck, RotateCcw, DatabaseZap, Eraser, TrendingUp } from 'lucide-react'
 import { api } from '../api'
 
 const items = [
@@ -7,6 +7,7 @@ const items = [
   { id: 'audit_policy', label: 'Audit & Policy', icon: ShieldCheck },
   { id: 'memory', label: 'Agent Memory', icon: BrainCircuit },
   { id: 'benchmark', label: 'Benchmark', icon: BarChart3 },
+  { id: 'business_impact', label: 'Business Impact', icon: TrendingUp },
 ]
 
 export default function Sidebar({ tab, setTab, online, mode, demoMode = false, onResetDemoData, onMemoryReset }) {

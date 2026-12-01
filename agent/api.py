@@ -8,7 +8,7 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from fastapi import FastAPI, HTTPException, Body, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n, research
+import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n, research, impact
 
 APP_VERSION = "1.0.0"
 _START_TIME = time.time()
@@ -562,17 +562,16 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
 
                 inc_data["state"] = "APPLIED"
                 audit.record_audit_event("applied", incident_id=inc_id, actor="policy:auto_apply", details={"action": d.get("action")})
+                t_fix_start = time.monotonic()
                 fix_res = core.apply_fix(d["action"], d, ev, use_memory=True)
+                measured_dur = fix_res.get("seconds_to_resolve")
+                if measured_dur is None:
+                    elapsed_s = round(time.monotonic() - t_fix_start, 2)
+                    measured_dur = elapsed_s if elapsed_s >= 0.05 else None
 
                 recovered = fix_res.get("recovered", False)
                 before_m = fix_res.get("before", {})
                 after_m = fix_res.get("after", {})
-                audit.record_audit_event(
-                    "verified",
-                    incident_id=inc_id,
-                    actor="system:verification",
-                    details={"recovered": recovered, "before": before_m, "after": after_m},
-                )
 
                 p95_before = before_m.get("p95_ms") or 0
                 p95_after = after_m.get("p95_ms") or 0
@@ -582,6 +581,18 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
                 slo_val = 200 if getattr(core, "FAST_MODE", False) else policy.get_slo_p95_ms()
                 healthy = policy.is_service_healthy(after_m, before_m, slo_p95_ms=slo_val)
                 if not healthy:
+                    audit.record_audit_event(
+                        "verified",
+                        incident_id=inc_id,
+                        actor="system:verification",
+                        details={
+                            "action": d.get("action"),
+                            "recovered": False,
+                            "duration_s": measured_dur,
+                            "before": before_m,
+                            "after": after_m,
+                        },
+                    )
                     execute_rollback(
                         inc_id,
                         actor="system:auto_rollback",
@@ -590,6 +601,22 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
                     inc_data["state"] = "ROLLED_BACK"
                     inc_data["status"] = "rolled_back"
                 elif recovered:
+                    proof = impact.compute_incident_proof(d, use_memory=True)
+                    fix_res.update(proof)
+                    audit.record_audit_event(
+                        "verified",
+                        incident_id=inc_id,
+                        actor="system:verification",
+                        details={
+                            "action": d.get("action"),
+                            "recovered": True,
+                            "duration_s": measured_dur,
+                            "before": before_m,
+                            "after": after_m,
+                            "wrong_attempts_avoided": proof["wrong_attempts_avoided"],
+                            "skipped_failed_actions": proof["skipped_failed_actions"],
+                        },
+                    )
                     inc_data["state"] = "VERIFIED"
                     inc_data["status"] = "VERIFIED"
                     inc_data["resolved_at"] = time.time()
@@ -624,6 +651,12 @@ def get_audit(incident_id: Optional[str] = Query(None)):
 def verify_audit():
     """Verify cryptographic hash-chain integrity of audit log."""
     return audit.verify_audit_chain()
+
+
+@app.post("/api/audit/tamper-test")
+def tamper_test_audit():
+    """Copy audit log to temp file, alter one entry in copy, verify copy without modifying real log."""
+    return audit.run_tamper_test()
 
 
 @app.get("/api/policies")
@@ -715,7 +748,7 @@ def reset():
 
 
 @app.post("/api/diagnose")
-def diagnose(use_memory: bool = True, source: Optional[str] = None):
+def diagnose(use_memory: bool = True, source: Optional[str] = None, force_offline: bool = False):
     ext_source = source
     inc_id = None
     svc = "checkout"
@@ -727,7 +760,13 @@ def diagnose(use_memory: bool = True, source: Optional[str] = None):
             if not ext_source and open_incs[-1].get("source") not in ["auto_detected", "watcher", None]:
                 ext_source = open_incs[-1].get("source")
 
-    ev, d = dg.diagnose(use_memory, external_source=ext_source, service=svc, incident_id=inc_id)
+    ev, d = dg.diagnose(
+        use_memory,
+        external_source=ext_source,
+        service=svc,
+        incident_id=inc_id,
+        force_offline=force_offline,
+    )
     if not ev.get("incident_detected") and not ext_source:
         raise HTTPException(400, "No incident evidence yet. Click 'Break service' first.")
 
@@ -766,6 +805,71 @@ def diagnose(use_memory: bool = True, source: Optional[str] = None):
                         break
 
     return {"evidence": ev, "diagnosis": d, "use_memory": use_memory, "policy": pol}
+
+
+@app.post("/api/diagnose/both")
+def diagnose_both(source: Optional[str] = None, force_offline: bool = False):
+    """Run Memory OFF and Memory ON diagnoses in parallel."""
+    ext_source = source
+    inc_id = None
+    svc = "checkout"
+    with watcher_lock:
+        open_incs = [i for i in INCIDENTS if i.get("status") in ["detected", "codefix_proposed"]]
+        if open_incs:
+            inc_id = open_incs[-1].get("id")
+            svc = open_incs[-1].get("service", "checkout")
+            if not ext_source and open_incs[-1].get("source") not in ["auto_detected", "watcher", None]:
+                ext_source = open_incs[-1].get("source")
+
+    both = dg.diagnose_both(
+        external_source=ext_source,
+        service=svc,
+        incident_id=inc_id,
+        force_offline=force_offline,
+    )
+    ev = both["evidence"]
+    if not ev.get("incident_detected") and not ext_source:
+        raise HTTPException(400, "No incident evidence yet. Click 'Break service' first.")
+
+    d_off = both["off"]
+    d_on = both["on"]
+
+    pol_off = policy.evaluate_policy(
+        action=d_off.get("action", "unknown"),
+        confidence=d_off.get("confidence", 0.7),
+        evidence=ev,
+        memory_matches=[],
+        source=ext_source,
+        root_cause=d_off.get("root_cause"),
+    )
+    d_off["policy_decision"] = pol_off
+
+    mem_matches = memory.recall(ev)
+    pol_on = policy.evaluate_policy(
+        action=d_on.get("action", "unknown"),
+        confidence=d_on.get("confidence", 0.7),
+        evidence=ev,
+        memory_matches=mem_matches,
+        source=ext_source,
+        root_cause=d_on.get("root_cause"),
+    )
+    d_on["policy_decision"] = pol_on
+
+    if inc_id:
+        with watcher_lock:
+            open_incs = [i for i in INCIDENTS if i.get("id") == inc_id]
+            if open_incs:
+                open_incs[-1]["diagnosis"] = d_on
+                open_incs[-1]["evidence"] = ev
+                open_incs[-1]["policy_decision"] = pol_on
+        audit.record_audit_event("diagnosed", incident_id=inc_id, actor="agent:diagnose", details={"action": d_on.get("action"), "root_cause": d_on.get("root_cause")})
+        audit.record_audit_event("policy_decision", incident_id=inc_id, actor="policy:engine", details=pol_on)
+
+    return {
+        "evidence": ev,
+        "off": {"evidence": ev, "diagnosis": d_off, "use_memory": False, "policy": pol_off},
+        "on": {"evidence": ev, "diagnosis": d_on, "use_memory": True, "policy": pol_on},
+    }
 
 
 def get_incident_by_id(inc_id: str) -> Optional[dict]:
@@ -872,7 +976,12 @@ def apply_infra_fix(
             target_inc["state"] = "APPLIED"
 
         audit.record_audit_event("applied", incident_id=inc_id, actor=actor, details={"action": action})
+        t_fix_start = time.monotonic()
         res = core.apply_fix(action, diag, ev, use_mem)
+        measured_dur = res.get("seconds_to_resolve")
+        if measured_dur is None:
+            elapsed_s = round(time.monotonic() - t_fix_start, 2)
+            measured_dur = elapsed_s if elapsed_s >= 0.05 else None
 
         recovered = res.get("recovered", False)
         before_m = res.get("before", {})
@@ -901,7 +1010,13 @@ def apply_infra_fix(
                 "verified",
                 incident_id=inc_id,
                 actor="system:verification",
-                details={"recovered": False, "before": res["before"], "after": res["after"]},
+                details={
+                    "action": action,
+                    "recovered": False,
+                    "duration_s": measured_dur,
+                    "before": res["before"],
+                    "after": res["after"],
+                },
             )
             if target_inc:
                 target_inc["state"] = "ROLLED_BACK"
@@ -909,11 +1024,21 @@ def apply_infra_fix(
             res["recovered"] = False
             res["auto_rolled_back"] = True
         elif recovered:
+            proof = impact.compute_incident_proof(diag, use_memory=use_mem)
+            res.update(proof)
             audit.record_audit_event(
                 "verified",
                 incident_id=inc_id,
                 actor="system:verification",
-                details={"recovered": True, "before": res["before"], "after": res["after"]},
+                details={
+                    "action": action,
+                    "recovered": True,
+                    "duration_s": measured_dur,
+                    "before": res["before"],
+                    "after": res["after"],
+                    "wrong_attempts_avoided": proof["wrong_attempts_avoided"],
+                    "skipped_failed_actions": proof["skipped_failed_actions"],
+                },
             )
             now = time.time()
             if target_inc:
@@ -1212,6 +1337,35 @@ def start_benchmark(body: dict = Body(default={})):
 def get_benchmark_status():
     with benchmark_lock:
         return dict(BENCHMARK_STATUS)
+
+
+@app.get("/api/business-impact")
+def get_business_impact_rates():
+    """Return reduction rates read from benchmark/results.json, or disabled status if missing."""
+    data = impact.load_benchmark_results()
+    rates = impact.extract_reduction_rates(data) if data is not None else None
+    if not rates:
+        return {
+            "enabled": False,
+            "error": "benchmark/results.json is missing or incomplete. Run the benchmark first to measure reduction rates.",
+        }
+    return {
+        "enabled": True,
+        "rates": rates,
+        "source_text": rates["source_text"],
+    }
+
+
+@app.post("/api/business-impact/calculate")
+def calculate_business_impact_endpoint(body: dict = Body(...)):
+    """Calculate business impact outputs from user inputs and benchmark/results.json rates."""
+    return impact.calculate_business_impact(
+        incidents_per_month=body.get("incidents_per_month", 0),
+        avg_minutes_to_resolve=body.get("avg_minutes_to_resolve", 0),
+        downtime_cost_per_minute=body.get("downtime_cost_per_minute", 0),
+        currency=body.get("currency", "USD"),
+        oncall_engineers=body.get("oncall_engineers", 1),
+    )
 
 
 # Code-fix endpoints

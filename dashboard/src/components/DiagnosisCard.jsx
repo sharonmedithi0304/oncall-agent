@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Brain, BrainCog, Loader2, ShieldCheck, ShieldAlert, Shield, Wrench, History, RotateCcw } from 'lucide-react'
 import SourcesConsulted from './SourcesConsulted'
@@ -17,20 +18,38 @@ export default function DiagnosisCard({
   memoryOn,
   data,
   busy,
+  isGeminiMode = false,
+  fallbackNote = '',
   canRun,
   onRun,
+  onUseOffline,
   onApprove,
   applying,
   result,
   onRollback,
   rollingBack,
 }) {
+  const [elapsed, setElapsed] = useState(0)
+
+  useEffect(() => {
+    if (!busy) {
+      setElapsed(0)
+      return
+    }
+    setElapsed(0)
+    const timer = setInterval(() => {
+      setElapsed((s) => s + 1)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [busy])
+
   const accent = memoryOn ? 'from-cyan-400 to-blue-500' : 'from-slate-400 to-slate-600'
   const d = data?.diagnosis
   const pol = d?.policy_decision || data?.policy
   const hasSeededHistory = Boolean(
     d && (d.has_seeded_history || (Array.isArray(d.past) && d.past.some((m) => m.source === 'seeded')))
   )
+  const reasoningLabel = isGeminiMode ? `Gemini is reasoning… ${elapsed}s` : `Investigating… ${elapsed}s`
 
   return (
     <motion.div whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }} className="glass-card rounded-2xl p-6 flex flex-col min-w-0">
@@ -57,21 +76,34 @@ export default function DiagnosisCard({
       </div>
 
       {!d && (
-        <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-          <p className="text-sm text-white/50 mb-4">Run the agent on the current incident.</p>
+        <div className="flex-1 flex flex-col items-center justify-center py-8 text-center gap-3">
+          <p className="text-sm text-white/50">Run the agent on the current incident.</p>
           <button
             disabled={!canRun || busy}
             onClick={onRun}
             className={`px-5 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r ${accent} disabled:opacity-40 hover:brightness-110 transition flex items-center gap-2`}
           >
             {busy && <Loader2 size={15} className="animate-spin" />}
-            {busy ? 'Investigating…' : 'Diagnose'}
+            {busy ? reasoningLabel : 'Diagnose'}
           </button>
+          {busy && elapsed >= 8 && onUseOffline && (
+            <button
+              onClick={onUseOffline}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-400/15 text-amber-200 border border-amber-400/30 hover:bg-amber-400/25 transition"
+            >
+              Use offline rules
+            </button>
+          )}
         </div>
       )}
 
       {d && (
         <div className="space-y-4 text-sm">
+          {(fallbackNote || d.gemini_fallback) && (
+            <div className="rounded-xl px-3 py-2 bg-amber-400/10 border border-amber-400/25 text-xs text-amber-200/90">
+              {fallbackNote || 'Gemini timed out — fell back to offline heuristic.'}
+            </div>
+          )}
           <div>
             <p className="text-xs uppercase tracking-wider text-white/40 mb-1">Root cause</p>
             <p className="text-white/90">{d.root_cause}</p>
@@ -191,6 +223,23 @@ export default function DiagnosisCard({
                 {result.seconds_to_resolve != null && <p className="text-xs text-white/50 mt-1">{result.seconds_to_resolve}s from alert to verified outcome</p>}
                 {result.wrong_attempts != null && result.wrong_attempts > 0 && (
                   <p className="text-xs text-amber-300/80 mt-1">{result.wrong_attempts} wrong attempt(s) recorded for this incident</p>
+                )}
+                {result.recovered && result.wrong_attempts_avoided != null && (
+                  <div className="mt-2.5 pt-2.5 border-t border-emerald-400/20 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-semibold text-emerald-200">
+                        Wrong attempts avoided: {result.wrong_attempts_avoided}
+                      </span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-200">
+                        Measured from this run
+                      </span>
+                    </div>
+                    {result.avoided_outage_minutes != null && result.avoided_outage_minutes > 0 && (
+                      <p className="text-emerald-300/90">
+                        about {result.avoided_outage_minutes} min of outage avoided
+                      </p>
+                    )}
+                  </div>
                 )}
                 {!result.recovered && <p className="text-xs text-white/60 mt-2">Saved to memory as a failed fix, so the next incident won't repeat it.</p>}
               </motion.div>

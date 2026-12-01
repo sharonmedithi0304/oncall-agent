@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Timer,
@@ -30,6 +30,7 @@ import CodeFixCard from './components/CodeFixCard'
 import MemoryView from './components/MemoryView'
 import BenchmarkView from './components/BenchmarkView'
 import AuditPolicyView from './components/AuditPolicyView'
+import BusinessImpactView from './components/BusinessImpactView'
 
 const FAULT_OPTIONS = [
   { id: 'pool_exhaustion', label: 'Pool Exhaustion' },
@@ -77,6 +78,10 @@ export default function App() {
   const [st, setSt] = useState({ online: false })
   const [hist, setHist] = useState([])
   const [diag, setDiag] = useState({ off: null, on: null })
+  const [diagBusy, setDiagBusy] = useState({ off: false, on: false })
+  const [diagNote, setDiagNote] = useState({ off: '', on: '' })
+  const diagAbortRef = useRef({ off: null, on: null })
+  const diagGenRef = useRef({ off: 0, on: 0 })
   const [fixes, setFixes] = useState({ off: null, on: null })
   const [busy, setBusy] = useState('')
   const [mem, setMem] = useState([])
@@ -146,6 +151,15 @@ export default function App() {
   }, [refreshMemory, refreshServices, codefixProposal])
 
   const resetRun = () => {
+    ;['off', 'on'].forEach((arm) => {
+      diagGenRef.current[arm] += 1
+      if (diagAbortRef.current[arm]) {
+        diagAbortRef.current[arm].abort()
+        diagAbortRef.current[arm] = null
+      }
+    })
+    setDiagBusy({ off: false, on: false })
+    setDiagNote({ off: '', on: '' })
     setDiag({ off: null, on: null })
     setFixes({ off: null, on: null })
     setCodefixProposal(null)
@@ -164,19 +178,129 @@ export default function App() {
 
   const breakIt = () => run('break', async () => { resetRun(); await api.breakIt(selectedFault) })
   const reset = () => run('reset', async () => { resetRun(); setHist([]); await api.reset(); refreshIncidents() })
-  const diagnose = (useMemory) =>
-    run(useMemory ? 'on' : 'off', async () => {
-      const r = await api.diagnose(useMemory)
-      setDiag((d) => ({ ...d, [useMemory ? 'on' : 'off']: r }))
-      if (r.evidence?.has_code_bug) {
-        try {
-          const prop = await api.codefixPropose()
-          setCodefixProposal(prop)
-        } catch (e) {
-          console.error('codefix proposal error', e)
-        }
+
+  const handleCodefixFollowup = async (evidence) => {
+    if (evidence?.has_code_bug) {
+      try {
+        const prop = await api.codefixPropose()
+        setCodefixProposal(prop)
+      } catch (e) {
+        console.error('codefix proposal error', e)
       }
+    }
+  }
+
+  const diagnose = async (useMemory, { forceOffline = false, customNote = '' } = {}) => {
+    const arm = useMemory ? 'on' : 'off'
+    diagGenRef.current[arm] += 1
+    const gen = diagGenRef.current[arm]
+    if (diagAbortRef.current[arm]) {
+      diagAbortRef.current[arm].abort()
+    }
+    const controller = new AbortController()
+    diagAbortRef.current[arm] = controller
+
+    setDiagBusy((b) => ({ ...b, [arm]: true }))
+    setDiagNote((n) => ({ ...n, [arm]: customNote }))
+
+    let timeoutId = null
+    if (!forceOffline) {
+      timeoutId = setTimeout(async () => {
+        if (diagGenRef.current[arm] !== gen) return
+        controller.abort()
+        diagGenRef.current[arm] += 1
+        try {
+          const fallbackRes = await api.diagnose(useMemory, { forceOffline: true })
+          setDiag((d) => ({ ...d, [arm]: fallbackRes }))
+          setDiagNote((n) => ({ ...n, [arm]: 'Gemini exceeded 25s — showing offline rules fallback.' }))
+          await handleCodefixFollowup(fallbackRes.evidence)
+        } catch (e) {
+          fail(e)
+        } finally {
+          setDiagBusy((b) => ({ ...b, [arm]: false }))
+        }
+      }, 25000)
+    }
+
+    try {
+      const r = await api.diagnose(useMemory, { forceOffline, signal: controller.signal })
+      if (diagGenRef.current[arm] !== gen) return
+      if (timeoutId) clearTimeout(timeoutId)
+      setDiag((d) => ({ ...d, [arm]: r }))
+      if (r.diagnosis?.gemini_fallback && !customNote) {
+        setDiagNote((n) => ({ ...n, [arm]: 'Gemini timed out — fell back to offline rules.' }))
+      }
+      await handleCodefixFollowup(r.evidence)
+    } catch (e) {
+      if (e.name === 'AbortError' || diagGenRef.current[arm] !== gen) return
+      fail(e)
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
+      if (diagGenRef.current[arm] === gen) {
+        setDiagBusy((b) => ({ ...b, [arm]: false }))
+      }
+    }
+  }
+
+  const diagnoseBoth = async ({ forceOffline = false } = {}) => {
+    diagGenRef.current.off += 1
+    diagGenRef.current.on += 1
+    const genOff = diagGenRef.current.off
+    const genOn = diagGenRef.current.on
+    ;['off', 'on'].forEach((arm) => {
+      if (diagAbortRef.current[arm]) diagAbortRef.current[arm].abort()
     })
+    const controller = new AbortController()
+    diagAbortRef.current.off = controller
+    diagAbortRef.current.on = controller
+
+    setDiagBusy({ off: true, on: true })
+    setDiagNote({ off: '', on: '' })
+
+    let timeoutId = null
+    if (!forceOffline) {
+      timeoutId = setTimeout(async () => {
+        if (diagGenRef.current.off !== genOff && diagGenRef.current.on !== genOn) return
+        controller.abort()
+        diagGenRef.current.off += 1
+        diagGenRef.current.on += 1
+        try {
+          const fb = await api.diagnoseBoth({ forceOffline: true })
+          setDiag({ off: fb.off, on: fb.on })
+          setDiagNote({
+            off: 'Gemini exceeded 25s — showing offline rules fallback.',
+            on: 'Gemini exceeded 25s — showing offline rules fallback.',
+          })
+          await handleCodefixFollowup(fb.evidence)
+        } catch (e) {
+          fail(e)
+        } finally {
+          setDiagBusy({ off: false, on: false })
+        }
+      }, 25000)
+    }
+
+    try {
+      const res = await api.diagnoseBoth({ forceOffline, signal: controller.signal })
+      if (diagGenRef.current.off !== genOff && diagGenRef.current.on !== genOn) return
+      if (timeoutId) clearTimeout(timeoutId)
+      setDiag({ off: res.off, on: res.on })
+      setDiagNote({
+        off: res.off?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline rules.' : '',
+        on: res.on?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline rules.' : '',
+      })
+      await handleCodefixFollowup(res.evidence)
+    } catch (e) {
+      if (e.name === 'AbortError') return
+      fail(e)
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
+      setDiagBusy((b) => ({
+        off: diagGenRef.current.off === genOff ? false : b.off,
+        on: diagGenRef.current.on === genOn ? false : b.on,
+      }))
+    }
+  }
   const approve = (which) =>
     run('fix-' + which, async () => {
       const d = diag[which]
@@ -265,7 +389,7 @@ export default function App() {
       ]
     : [
         { label: 'Detect', state: degraded || anyDiag || activeIncident ? 'done' : 'idle' },
-        { label: 'Diagnose', state: busy === 'on' || busy === 'off' ? 'active' : anyDiag ? 'done' : 'idle' },
+        { label: 'Diagnose', state: diagBusy.on || diagBusy.off ? 'active' : anyDiag ? 'done' : 'idle' },
         { label: 'Approve', state: anyFix || currentIncident?.state === 'APPROVED' ? 'done' : anyDiag ? 'active' : 'idle' },
         { label: 'Apply fix', state: busy.startsWith('fix') ? 'active' : anyFix || currentIncident?.state === 'APPLIED' ? 'done' : 'idle' },
         { label: 'Verify', state: anyFix ? (recovered ? 'done' : 'bad') : 'idle' },
@@ -314,6 +438,8 @@ export default function App() {
             <MemoryView items={mem} onClear={clearMemory} />
           ) : tab === 'benchmark' ? (
             <BenchmarkView />
+          ) : tab === 'business_impact' ? (
+            <BusinessImpactView />
           ) : (
             <div className="space-y-6">
               <div className="flex items-end justify-between flex-wrap gap-4">
@@ -445,6 +571,22 @@ export default function App() {
                               : 'Incident resolved & verified in production. All SLO checks passing.')
                           : (detectedIncident.title || 'Incident detected by telemetry watcher.')}
                       </p>
+                      {isVerified && detectedIncident.fix_result?.wrong_attempts_avoided != null && (
+                        <p className="text-xs text-emerald-200/90 mt-1 flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold">
+                            Wrong attempts avoided: {detectedIncident.fix_result.wrong_attempts_avoided}
+                          </span>
+                          {detectedIncident.fix_result.avoided_outage_minutes != null &&
+                            detectedIncident.fix_result.avoided_outage_minutes > 0 && (
+                              <span>
+                                · about {detectedIncident.fix_result.avoided_outage_minutes} min of outage avoided
+                              </span>
+                            )}
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-200">
+                            Measured from this run
+                          </span>
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -581,14 +723,28 @@ export default function App() {
               )}
 
               <div id="diagnosis-section">
-                <h2 className="text-xl font-semibold mb-3">Same incident, with and without memory</h2>
+                <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                  <h2 className="text-xl font-semibold">Same incident, with and without memory</h2>
+                  {canDiagnose && (
+                    <button
+                      onClick={() => diagnoseBoth()}
+                      disabled={diagBusy.off || diagBusy.on || !!busy}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 border border-white/15 text-cyan-200 transition disabled:opacity-40"
+                    >
+                      {diagBusy.off || diagBusy.on ? 'Diagnosing both…' : 'Diagnose both (parallel)'}
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <DiagnosisCard
                     memoryOn={false}
                     data={diag.off}
-                    busy={busy === 'off'}
+                    busy={diagBusy.off}
+                    isGeminiMode={st.mode === 'gemini'}
+                    fallbackNote={diagNote.off}
                     canRun={canDiagnose}
                     onRun={() => diagnose(false)}
+                    onUseOffline={() => diagnose(false, { forceOffline: true, customNote: 'Switched to offline rules manually.' })}
                     onApprove={() => approve('off')}
                     applying={busy === 'fix-off'}
                     result={fixes.off}
@@ -598,9 +754,12 @@ export default function App() {
                   <DiagnosisCard
                     memoryOn
                     data={diag.on}
-                    busy={busy === 'on'}
+                    busy={diagBusy.on}
+                    isGeminiMode={st.mode === 'gemini'}
+                    fallbackNote={diagNote.on}
                     canRun={canDiagnose}
                     onRun={() => diagnose(true)}
+                    onUseOffline={() => diagnose(true, { forceOffline: true, customNote: 'Switched to offline rules manually.' })}
                     onApprove={() => approve('on')}
                     applying={busy === 'fix-on'}
                     result={fixes.on}

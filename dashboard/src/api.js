@@ -1,10 +1,11 @@
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 
-async function call(path, method = 'GET', body) {
+async function call(path, method = 'GET', body, signal) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`)
@@ -16,7 +17,10 @@ export const api = {
   state: () => call('/api/state'),
   breakIt: (fault = 'pool_exhaustion') => call(`/api/break?fault=${encodeURIComponent(fault)}`, 'POST'),
   reset: () => call('/api/reset', 'POST'),
-  diagnose: (useMemory) => call(`/api/diagnose?use_memory=${useMemory}`, 'POST'),
+  diagnose: (useMemory, { forceOffline = false, signal } = {}) =>
+    call(`/api/diagnose?use_memory=${useMemory}&force_offline=${forceOffline}`, 'POST', undefined, signal),
+  diagnoseBoth: ({ forceOffline = false, signal } = {}) =>
+    call(`/api/diagnose/both?force_offline=${forceOffline}`, 'POST', undefined, signal),
   fix: (body) => call('/api/fix', 'POST', body),
   incidents: () => call('/api/incidents'),
   memory: () => call('/api/memory'),
@@ -31,6 +35,8 @@ export const api = {
   restoreBug: () => call('/api/bug/restore', 'POST'),
   audit: (incidentId) => call(incidentId ? `/api/audit?incident_id=${encodeURIComponent(incidentId)}` : '/api/audit'),
   auditVerify: () => call('/api/audit/verify'),
+  auditTamperTest: () => call('/api/audit/tamper-test', 'POST'),
+  businessImpact: () => call('/api/business-impact'),
   policies: () => call('/api/policies'),
   services: () => call('/api/services'),
   rollback: (incidentId) => call('/api/rollback', 'POST', { incident_id: incidentId }),

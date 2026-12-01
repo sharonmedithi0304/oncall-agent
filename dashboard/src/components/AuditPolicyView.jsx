@@ -20,6 +20,8 @@ import {
   Send,
   Bot,
   BookOpen,
+  FlaskConical,
+  X,
 } from 'lucide-react'
 import { api } from '../api'
 
@@ -47,6 +49,9 @@ export default function AuditPolicyView() {
   const [policies, setPolicies] = useState({})
   const [integrations, setIntegrations] = useState({})
   const [verifying, setVerifying] = useState(false)
+  const [tampering, setTampering] = useState(false)
+  const [tamperResult, setTamperResult] = useState(null)
+  const [verifyBanner, setVerifyBanner] = useState(false)
   const [selectedIncident, setSelectedIncident] = useState('all')
   const [filterText, setFilterText] = useState('')
   const [expandedId, setExpandedId] = useState(null)
@@ -66,15 +71,29 @@ export default function AuditPolicyView() {
     }
   }
 
-  const checkVerification = async () => {
+  const checkVerification = async ({ showBanner = false } = {}) => {
     setVerifying(true)
     try {
       const v = await api.auditVerify()
       setVerifyStatus(v)
+      if (showBanner) setVerifyBanner(true)
     } catch (e) {
       setVerifyStatus({ verified: false, error: String(e) })
+      if (showBanner) setVerifyBanner(true)
     }
     setVerifying(false)
+  }
+
+  const runTamperTest = async () => {
+    setTampering(true)
+    try {
+      const res = await api.auditTamperTest()
+      setTamperResult(res)
+      await checkVerification({ showBanner: false })
+    } catch (e) {
+      setTamperResult({ tamper_detected: false, error: String(e) })
+    }
+    setTampering(false)
   }
 
   useEffect(() => {
@@ -117,7 +136,7 @@ export default function AuditPolicyView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <div
             className={`px-4 py-2 rounded-2xl flex items-center gap-2.5 border text-sm font-medium ${
               verifyStatus?.verified
@@ -143,16 +162,115 @@ export default function AuditPolicyView() {
           </div>
 
           <button
-            onClick={checkVerification}
-            disabled={verifying}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl glass-soft text-sm text-white/80 hover:text-white transition disabled:opacity-40"
-            title="Re-verify cryptographic hash chain"
+            onClick={() => checkVerification({ showBanner: true })}
+            disabled={verifying || tampering}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/25 text-sm font-medium transition disabled:opacity-40"
+            title="Verify cryptographic hash chain of the untouched real audit log"
           >
             <RefreshCw size={14} className={verifying ? 'animate-spin' : ''} />
-            Re-verify
+            Verify real chain
+          </button>
+
+          <button
+            onClick={runTamperTest}
+            disabled={tampering || verifying}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-200 hover:bg-rose-500/25 text-sm font-medium transition disabled:opacity-40"
+            title="Copy audit log to a temp file, alter one entry in the copy, and run verifier without touching the real log"
+          >
+            <FlaskConical size={14} />
+            {tampering ? 'Running tamper test…' : 'Tamper test'}
           </button>
         </div>
       </div>
+
+      {/* Green banner for explicit Verify real chain */}
+      {verifyBanner && verifyStatus?.verified && (
+        <div
+          data-testid="verify-real-chain-banner"
+          className="glass-card rounded-2xl p-4 border-emerald-400/40 bg-emerald-500/15 text-emerald-200 flex items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3">
+            <ShieldCheck size={20} className="text-emerald-400 shrink-0" />
+            <div className="text-sm">
+              <p className="font-semibold text-emerald-100">
+                Real audit chain verified (untouched log intact)
+              </p>
+              <p className="text-xs text-emerald-200/80 mt-0.5">
+                All {verifyStatus.total_entries} entries in the real audit log passed SHA-256 chain verification with zero mismatches.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setVerifyBanner(false)}
+            className="text-emerald-200/60 hover:text-emerald-100 p-1"
+            aria-label="Dismiss verification banner"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Red banner for Tamper Test broken chain on copy */}
+      {tamperResult && (
+        <div
+          data-testid="tamper-test-banner"
+          className="glass-card rounded-2xl p-5 border-rose-500/50 bg-rose-500/15 text-rose-200 space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <ShieldAlert size={22} className="text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-rose-100">
+                  Broken Chain Detected in Temporary Copy (Tamper Test)
+                </p>
+                <p className="text-xs text-rose-200/85 mt-0.5">
+                  Copied audit log to a temporary file, altered{' '}
+                  <span className="font-mono font-semibold">
+                    entry index {tamperResult.tampered_index ?? 0}
+                  </span>{' '}
+                  (<span className="font-mono">{tamperResult.tampered_field || 'actor'}</span>:{' '}
+                  <span className="font-mono">{tamperResult.original_value}</span> →{' '}
+                  <span className="font-mono">{tamperResult.altered_value}</span>), and ran the chain verifier on the copy.
+                  {tamperResult.used_sample_copy
+                    ? ' (Used sample entries in the temporary copy because the real log is currently empty.)'
+                    : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setTamperResult(null)}
+              className="text-rose-200/60 hover:text-rose-100 p-1"
+              aria-label="Dismiss tamper test banner"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="rounded-xl bg-black/40 border border-rose-400/25 p-3 font-mono text-xs space-y-1">
+            <p>
+              <span className="text-rose-300/70">Entry index:</span>{' '}
+              <span className="text-white font-semibold">{tamperResult.tampered_index}</span>{' '}
+              <span className="text-white/40">(of {tamperResult.total_entries} entries in copy)</span>
+            </p>
+            <p className="break-all">
+              <span className="text-rose-300/70">Stored hash:</span>{' '}
+              <span className="text-amber-300">{tamperResult.stored_hash || 'n/a'}</span>
+            </p>
+            <p className="break-all">
+              <span className="text-rose-300/70">Recomputed hash:</span>{' '}
+              <span className="text-rose-300">{tamperResult.computed_hash || 'n/a'}</span>
+            </p>
+            {tamperResult.error && (
+              <p className="text-rose-200/90 pt-1 border-t border-white/10">{tamperResult.error}</p>
+            )}
+          </div>
+
+          <p className="text-xs text-emerald-300/90 flex items-center gap-1.5">
+            <ShieldCheck size={14} className="text-emerald-400" />
+            Real audit log was never modified ({tamperResult.real_log_total_entries} blocks verified intact).
+          </p>
+        </div>
+      )}
 
       {/* Settings / Integrations Panel */}
       <div className="glass-card rounded-2xl p-6 space-y-4">
