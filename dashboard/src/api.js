@@ -45,6 +45,7 @@ export const api = {
   policies: () => call('/api/policies'),
   services: () => call('/api/services'),
   rollback: (incidentId) => call('/api/rollback', 'POST', { incident_id: incidentId }),
+  reject: (incidentId, reason = 'Rejected via dashboard') => call('/api/reject', 'POST', { incident_id: incidentId, reason }),
   resetDemoData: () => call('/api/admin/reset-demo-data', 'POST'),
   resetTrainedMemory: () => call('/api/admin/memory/seed', 'POST'),
   resetUntrainedMemory: () => call('/api/admin/memory/empty', 'POST'),

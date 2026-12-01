@@ -776,6 +776,23 @@ def rollback_fix(body: dict = Body(default={})):
     return execute_rollback(inc_id, actor=actor, reason=reason)
 
 
+@app.post("/api/reject")
+def reject_incident_endpoint(body: dict = Body(default={})):
+    """Reject/dismiss an open incident and record audit event."""
+    inc_id = body.get("incident_id")
+    if not inc_id:
+        with watcher_lock:
+            open_incs = [i for i in INCIDENTS if i.get("state", "OPEN") == "OPEN"]
+            if open_incs:
+                inc_id = open_incs[-1].get("id")
+    if not inc_id:
+        inc_id = "inc-manual"
+
+    actor = body.get("actor", "human:operator")
+    reason = body.get("reason", "Rejected via dashboard")
+    return dismiss_incident(inc_id, actor=actor, reason=reason)
+
+
 # ==============================================================================
 # CORE CONTROL ENDPOINTS
 # ==============================================================================

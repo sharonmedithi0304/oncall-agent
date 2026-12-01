@@ -2,19 +2,97 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body, #root { height: 100%; margin: 0; }
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
 
 body {
-  @apply bg-[#050a16] text-white antialiased font-sans overflow-hidden;
+  background-color: #040d12;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(45, 212, 191, 0.11) 0%, transparent 42%),
+    radial-gradient(circle at 82% 24%, rgba(34, 211, 238, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 50% 90%, rgba(13, 148, 136, 0.08) 0%, transparent 48%),
+    radial-gradient(rgba(45, 212, 191, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 26px 26px;
+  color: #e6fffa;
+  @apply antialiased font-sans overflow-hidden;
 }
 
 .glass-card {
-  @apply bg-white/[0.06] backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.35)];
+  background: rgba(10, 30, 36, 0.6);
+  border: 1px solid rgba(45, 212, 191, 0.18);
+  border-radius: 20px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 10px 36px rgba(0, 0, 0, 0.42);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(45, 212, 191, 0.34);
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.48), 0 0 24px rgba(45, 212, 191, 0.11);
 }
 
 .glass-soft {
-  @apply bg-white/[0.04] border border-white/10;
+  background: rgba(10, 30, 36, 0.48);
+  border: 1px solid rgba(45, 212, 191, 0.15);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 8px; }
+.text-muted-teal {
+  color: #7fa8a8;
+}
+
+/* Custom teal slider styling */
+input[type='range'].teal-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(45, 212, 191, 0.18);
+  outline: none;
+}
+
+input[type='range'].teal-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #2dd4bf, #22d3ee);
+  border: 2px solid #040d12;
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.55);
+  cursor: pointer;
+}
+
+input[type='range'].teal-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #2dd4bf, #22d3ee);
+  border: 2px solid #040d12;
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.55);
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(4, 13, 18, 0.4);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(45, 212, 191, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(45, 212, 191, 0.4);
+}

@@ -1,154 +1,135 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Timer,
-  TriangleAlert,
-  Database,
-  Brain,
-  Flame,
-  RotateCcw,
-  Activity,
-  ArrowUpRight,
-  X,
-  Siren,
-  CheckCircle2,
-  HardDrive,
-  Code2,
-  Filter,
-  Radio,
-  Layers,
-  GitPullRequest,
-  ExternalLink,
-} from 'lucide-react'
+import { X, Code2 } from 'lucide-react'
 import { api } from './api'
 import Sidebar from './components/Sidebar'
-import StatsCard from './components/StatsCard'
-import Sparkline from './components/Sparkline'
-import Pipeline from './components/Pipeline'
-import DiagnosisCard from './components/DiagnosisCard'
+import TopBar from './components/TopBar'
+import HealthScoreGauge from './components/HealthScoreGauge'
+import InvestigationCard from './components/InvestigationCard'
+import ServiceTopology from './components/ServiceTopology'
+import LatencyChart from './components/LatencyChart'
+import IncidentTimeline from './components/IncidentTimeline'
+import ApprovalCard from './components/ApprovalCard'
+import IncidentTable from './components/IncidentTable'
 import CodeFixCard from './components/CodeFixCard'
 import MemoryView from './components/MemoryView'
 import BenchmarkView from './components/BenchmarkView'
-import AuditPolicyView from './components/AuditPolicyView'
 import BusinessImpactView from './components/BusinessImpactView'
+import AuditPolicyView from './components/AuditPolicyView'
+import IntegrationsView from './components/IntegrationsView'
+import CountUp from './components/CountUp'
 
-const FAULT_OPTIONS = [
-  { id: 'pool_exhaustion', label: 'Pool Exhaustion' },
-  { id: 'slow_query', label: 'Slow Query' },
-  { id: 'bad_deploy', label: 'Bad Deploy (v3.8.3)' },
-  { id: 'memory_leak', label: 'Memory Leak' },
-  { id: 'downstream_timeout', label: 'Downstream Timeout' },
-  { id: 'cache_disabled', label: 'Cache Disabled' },
-  { id: 'discount_null', label: 'Code Bug: Discount Null (AttributeError)' },
-  { id: 'off_by_one', label: 'Code Bug: Off-By-One (IndexError)' },
-  { id: 'key_error', label: 'Code Bug: Missing Dict Key (KeyError)' },
-]
-
-const SOURCE_STYLES = {
-  datadog: 'bg-purple-500/15 border-purple-500/30 text-purple-300',
-  sentry: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
-  prometheus: 'bg-orange-500/15 border-orange-500/30 text-orange-300',
-  cloudwatch: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
-  auto_detected: 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300',
-  generic: 'bg-slate-500/15 border-slate-500/30 text-slate-300',
-}
-
-const SOURCE_LABELS = {
-  datadog: 'Datadog',
-  sentry: 'Sentry',
-  prometheus: 'Prometheus',
-  cloudwatch: 'CloudWatch',
-  auto_detected: 'Auto-detected',
-  generic: 'Generic',
-}
-
-function SourceBadge({ source }) {
-  const norm = (source || 'auto_detected').toLowerCase()
-  const cls = SOURCE_STYLES[norm] || SOURCE_STYLES.generic
-  const label = SOURCE_LABELS[norm] || source
-  return (
-    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}`}>
-      <Radio size={11} /> {label}
-    </span>
-  )
+const RANGE_SECONDS = {
+  '30s': 30,
+  '15m': 15 * 60,
+  '1h': 60 * 60,
 }
 
 export default function App() {
   const [tab, setTab] = useState('overview')
   const [st, setSt] = useState({ online: false })
-  const [hist, setHist] = useState([])
+  const [initialLoading, setInitialLoading] = useState(true)
+  const [hist, setHist] = useState([]) // [{ ts, p95_ms }]
   const [diag, setDiag] = useState({ off: null, on: null })
   const [diagBusy, setDiagBusy] = useState({ off: false, on: false })
   const [diagNote, setDiagNote] = useState({ off: '', on: '' })
+  const [activeArm, setActiveArm] = useState('on')
   const diagAbortRef = useRef({ off: null, on: null })
   const diagGenRef = useRef({ off: 0, on: 0 })
   const [fixes, setFixes] = useState({ off: null, on: null })
   const [busy, setBusy] = useState('')
   const [mem, setMem] = useState([])
   const [incidents, setIncidents] = useState([])
+  const [auditEntries, setAuditEntries] = useState([])
   const [services, setServices] = useState([])
+  const [integrations, setIntegrations] = useState({})
   const [selectedService, setSelectedService] = useState('all')
+  const [timeRange, setTimeRange] = useState('15m')
   const [selectedFault, setSelectedFault] = useState('pool_exhaustion')
   const [toast, setToast] = useState('')
   const [codefixProposal, setCodefixProposal] = useState(null)
   const [codefixResult, setCodefixResult] = useState(null)
   const [codefixApplying, setCodefixApplying] = useState(false)
   const [rollingBack, setRollingBack] = useState(false)
+  const [faultMarkerTs, setFaultMarkerTs] = useState(null)
+  const [fixMarkerTs, setFixMarkerTs] = useState(null)
+  const [diagTs, setDiagTs] = useState(null)
+  const [recoveredFlash, setRecoveredFlash] = useState(false)
+  const prevDegradedRef = useRef(false)
 
   const fail = (e) => {
     setToast(e.message || String(e))
     setTimeout(() => setToast(''), 5000)
   }
 
-  const refreshMemory = useCallback(() => api.memory().then(setMem).catch(() => { }), [])
-  const refreshIncidents = useCallback(() => api.incidents().then(setIncidents).catch(() => { }), [])
-  const refreshServices = useCallback(() => api.services().then(setServices).catch(() => { }), [])
+  const refreshMemory = useCallback(() => api.memory().then(setMem).catch(() => {}), [])
+  const refreshIncidents = useCallback(() => api.incidents().then(setIncidents).catch(() => {}), [])
+  const refreshServices = useCallback(() => api.services().then(setServices).catch(() => {}), [])
+  const refreshAudit = useCallback(() => api.audit().then((r) => setAuditEntries(Array.isArray(r) ? r : [])).catch(() => {}), [])
+  const refreshIntegrations = useCallback(() => api.integrations().then(setIntegrations).catch(() => {}), [])
 
   useEffect(() => {
     let alive = true
     const tick = async () => {
       try {
-        const [s, incList, cfStatus] = await Promise.all([
+        const [s, incList, cfStatus, audList] = await Promise.all([
           api.state(),
           api.incidents(),
           api.codefixStatus().catch(() => ({})),
+          api.audit().catch(() => []),
         ])
         if (!alive) return
         setSt(s)
+        setInitialLoading(false)
+        if (Array.isArray(audList)) setAuditEntries(audList)
+
+        const nowSec = Date.now() / 1000
+        const nowDegraded = Boolean(s.fault || s.errors > 0 || s.p95_ms > 500)
+        if (nowDegraded && !prevDegradedRef.current) {
+          setFaultMarkerTs(nowSec)
+          setRecoveredFlash(false)
+        }
+        prevDegradedRef.current = nowDegraded
+
+        if (s.online) {
+          setHist((h) => [...h.slice(-240), { ts: nowSec, p95_ms: Number(s.p95_ms) || 0 }])
+        }
+
         if (Array.isArray(incList)) {
           setIncidents(incList)
           const active = incList.find(
-            (i) => ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) || ['detected', 'codefix_proposed'].includes(i.status)
+            (i) =>
+              ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) ||
+              ['detected', 'codefix_proposed'].includes(i.status)
           )
           const target = active || (incList.length > 0 ? incList[incList.length - 1] : null)
-          if (target?.codefix_proposal) {
-            setCodefixProposal(target.codefix_proposal)
-          }
-          if (target?.codefix_result) {
-            setCodefixResult(target.codefix_result)
-          }
+          if (target?.codefix_proposal) setCodefixProposal(target.codefix_proposal)
+          if (target?.codefix_result) setCodefixResult(target.codefix_result)
           if (target?.fix_result) {
             setFixes((f) => ({ ...f, on: target.fix_result }))
           }
         }
-        if (s.online) setHist((h) => [...h.slice(-29), s.p95_ms])
         if (cfStatus?.proposal && !codefixProposal) {
           setCodefixProposal(cfStatus.proposal)
           if (cfStatus.result) setCodefixResult(cfStatus.result)
         }
       } catch {
-        if (alive) setSt((s) => ({ ...s, online: false }))
+        if (alive) {
+          setSt((s) => ({ ...s, online: false }))
+          setInitialLoading(false)
+        }
       }
     }
     tick()
     refreshMemory()
     refreshServices()
+    refreshIntegrations()
     const id = setInterval(tick, 1000)
     return () => {
       alive = false
       clearInterval(id)
     }
-  }, [refreshMemory, refreshServices, codefixProposal])
+  }, [refreshMemory, refreshServices, refreshIntegrations, codefixProposal])
 
   const resetRun = () => {
     ;['off', 'on'].forEach((arm) => {
@@ -164,6 +145,10 @@ export default function App() {
     setFixes({ off: null, on: null })
     setCodefixProposal(null)
     setCodefixResult(null)
+    setFaultMarkerTs(null)
+    setFixMarkerTs(null)
+    setDiagTs(null)
+    setRecoveredFlash(false)
   }
 
   const run = async (name, fn) => {
@@ -176,8 +161,22 @@ export default function App() {
     setBusy('')
   }
 
-  const breakIt = () => run('break', async () => { resetRun(); await api.breakIt(selectedFault) })
-  const reset = () => run('reset', async () => { resetRun(); setHist([]); await api.reset(); refreshIncidents() })
+  const breakIt = () =>
+    run('break', async () => {
+      resetRun()
+      setFaultMarkerTs(Date.now() / 1000)
+      await api.breakIt(selectedFault)
+      refreshAudit()
+    })
+
+  const reset = () =>
+    run('reset', async () => {
+      resetRun()
+      setHist([])
+      await api.reset()
+      refreshIncidents()
+      refreshAudit()
+    })
 
   const handleCodefixFollowup = async (evidence) => {
     if (evidence?.has_code_bug) {
@@ -192,11 +191,10 @@ export default function App() {
 
   const diagnose = async (useMemory, { forceOffline = false, customNote = '' } = {}) => {
     const arm = useMemory ? 'on' : 'off'
+    setActiveArm(arm)
     diagGenRef.current[arm] += 1
     const gen = diagGenRef.current[arm]
-    if (diagAbortRef.current[arm]) {
-      diagAbortRef.current[arm].abort()
-    }
+    if (diagAbortRef.current[arm]) diagAbortRef.current[arm].abort()
     const controller = new AbortController()
     diagAbortRef.current[arm] = controller
 
@@ -212,8 +210,10 @@ export default function App() {
         try {
           const fallbackRes = await api.diagnose(useMemory, { forceOffline: true })
           setDiag((d) => ({ ...d, [arm]: fallbackRes }))
-          setDiagNote((n) => ({ ...n, [arm]: 'Gemini exceeded 25s — showing offline rules fallback.' }))
+          setDiagTs(Date.now() / 1000)
+          setDiagNote((n) => ({ ...n, [arm]: 'Gemini exceeded 25s — showing offline heuristic fallback.' }))
           await handleCodefixFollowup(fallbackRes.evidence)
+          refreshAudit()
         } catch (e) {
           fail(e)
         } finally {
@@ -227,18 +227,18 @@ export default function App() {
       if (diagGenRef.current[arm] !== gen) return
       if (timeoutId) clearTimeout(timeoutId)
       setDiag((d) => ({ ...d, [arm]: r }))
+      setDiagTs(Date.now() / 1000)
       if (r.diagnosis?.gemini_fallback && !customNote) {
-        setDiagNote((n) => ({ ...n, [arm]: 'Gemini timed out — fell back to offline rules.' }))
+        setDiagNote((n) => ({ ...n, [arm]: 'Gemini timed out — fell back to offline heuristic.' }))
       }
       await handleCodefixFollowup(r.evidence)
+      refreshAudit()
     } catch (e) {
       if (e.name === 'AbortError' || diagGenRef.current[arm] !== gen) return
       fail(e)
     } finally {
       if (timeoutId) clearTimeout(timeoutId)
-      if (diagGenRef.current[arm] === gen) {
-        setDiagBusy((b) => ({ ...b, [arm]: false }))
-      }
+      if (diagGenRef.current[arm] === gen) setDiagBusy((b) => ({ ...b, [arm]: false }))
     }
   }
 
@@ -267,11 +267,13 @@ export default function App() {
         try {
           const fb = await api.diagnoseBoth({ forceOffline: true })
           setDiag({ off: fb.off, on: fb.on })
+          setDiagTs(Date.now() / 1000)
           setDiagNote({
-            off: 'Gemini exceeded 25s — showing offline rules fallback.',
-            on: 'Gemini exceeded 25s — showing offline rules fallback.',
+            off: 'Gemini exceeded 25s — showing offline heuristic fallback.',
+            on: 'Gemini exceeded 25s — showing offline heuristic fallback.',
           })
           await handleCodefixFollowup(fb.evidence)
+          refreshAudit()
         } catch (e) {
           fail(e)
         } finally {
@@ -285,11 +287,13 @@ export default function App() {
       if (diagGenRef.current.off !== genOff && diagGenRef.current.on !== genOn) return
       if (timeoutId) clearTimeout(timeoutId)
       setDiag({ off: res.off, on: res.on })
+      setDiagTs(Date.now() / 1000)
       setDiagNote({
-        off: res.off?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline rules.' : '',
-        on: res.on?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline rules.' : '',
+        off: res.off?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline heuristic.' : '',
+        on: res.on?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline heuristic.' : '',
       })
       await handleCodefixFollowup(res.evidence)
+      refreshAudit()
     } catch (e) {
       if (e.name === 'AbortError') return
       fail(e)
@@ -301,6 +305,13 @@ export default function App() {
       }))
     }
   }
+
+  const triggerRecoveredFlash = () => {
+    setFixMarkerTs(Date.now() / 1000)
+    setRecoveredFlash(true)
+    setTimeout(() => setRecoveredFlash(false), 5000)
+  }
+
   const approve = (which) =>
     run('fix-' + which, async () => {
       const d = diag[which]
@@ -310,12 +321,15 @@ export default function App() {
         evidence: d.evidence,
         use_memory: which === 'on',
         approval_id: d.approval_id || d.diagnosis?.approval_id,
-        incident_id: d.incident_id || d.diagnosis?.incident_id || detectedIncident?.id,
+        incident_id: d.incident_id || d.diagnosis?.incident_id || currentIncident?.id,
       })
       setFixes((f) => ({ ...f, [which]: r }))
+      if (r.recovered) triggerRecoveredFlash()
       refreshMemory()
       refreshIncidents()
+      refreshAudit()
     })
+
   const approveCodefix = async () => {
     if (!codefixProposal) return
     setCodefixApplying(true)
@@ -327,13 +341,30 @@ export default function App() {
         activeProposal?.incident_id || currentIncident?.id
       )
       setCodefixResult(res)
+      if (res.recovered) triggerRecoveredFlash()
       refreshMemory()
       refreshIncidents()
+      refreshAudit()
     } catch (e) {
       fail(e)
     }
     setCodefixApplying(false)
   }
+
+  const handleReject = async () => {
+    try {
+      const incId = currentIncident?.id || diag[activeArm]?.incident_id
+      await api.reject(incId, 'Rejected by operator in Command Center')
+      setToast('Incident proposal rejected and logged to audit chain.')
+      setTimeout(() => setToast(''), 4000)
+      resetRun()
+      refreshIncidents()
+      refreshAudit()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   const clearMemory = async () => {
     await api.clearMemory().catch(fail)
     refreshMemory()
@@ -343,38 +374,33 @@ export default function App() {
     setRollingBack(true)
     try {
       await api.rollback(incidentId)
-      setToast('Rollback completed: state restored and audit entry logged')
+      setToast('Rollback completed: state restored and audit entry logged.')
       setTimeout(() => setToast(''), 4000)
-      refreshIncidents()
       setFixes({ off: null, on: null })
       setCodefixResult(null)
+      setRecoveredFlash(false)
+      refreshIncidents()
+      refreshAudit()
     } catch (e) {
       fail(e)
     }
     setRollingBack(false)
   }
 
-  // Filter incidents by service
   const filteredIncidents = incidents.filter(
     (i) => selectedService === 'all' || (i.service || 'checkout') === selectedService
   )
 
   const activeIncident = filteredIncidents.find(
-    (i) => ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) || ['detected', 'codefix_proposed'].includes(i.status)
+    (i) =>
+      ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) ||
+      ['detected', 'codefix_proposed'].includes(i.status)
   )
-  const latestIncident = filteredIncidents.length > 0 ? filteredIncidents[filteredIncidents.length - 1] : null
+  const latestIncident =
+    filteredIncidents.length > 0 ? filteredIncidents[filteredIncidents.length - 1] : null
   const currentIncident = activeIncident || latestIncident
-  const isVerified = currentIncident && (currentIncident.state === 'VERIFIED' || currentIncident.status === 'VERIFIED')
 
-  const detectedIncident = currentIncident
-
-  const openDetectedIncident = (inc) => {
-    if (inc.type === 'codefix' && inc.codefix_proposal) {
-      setCodefixProposal(inc.codefix_proposal)
-      const el = document.getElementById('codefix-section')
-      if (el) el.scrollIntoView({ behavior: 'smooth' })
-      return
-    }
+  const selectIncident = (inc) => {
     if (inc.diagnosis && inc.evidence) {
       setDiag((d) => ({
         ...d,
@@ -386,42 +412,56 @@ export default function App() {
           incident_id: inc.id,
         },
       }))
-    } else {
-      diagnose(true)
+      setActiveArm('on')
     }
-    const card = document.getElementById('diagnosis-section')
-    if (card) card.scrollIntoView({ behavior: 'smooth' })
+    if (inc.codefix_proposal) {
+      setCodefixProposal(inc.codefix_proposal)
+      setCodefixResult(inc.codefix_result || null)
+    }
+    if (inc.fix_result) {
+      setFixes((f) => ({ ...f, on: inc.fix_result }))
+    }
   }
 
-  const degraded = st.fault || st.errors > 0 || st.p95_ms > 500
-  const anyDiag = diag.off || diag.on
-  const anyFix = fixes.off || fixes.on
-  const recovered = (fixes.off && fixes.off.recovered) || (fixes.on && fixes.on.recovered)
-  const evidence = (diag.on || diag.off)?.evidence
-  const canDiagnose = st.online && (st.fault || st.errors > 0 || st.p95_ms > 500)
+  const degraded = Boolean(st.fault || st.errors > 0 || st.p95_ms > 500)
+  const canDiagnose = Boolean(st.online && degraded)
+  const activeDiagData = diag[activeArm] || diag.on || diag.off
+  const activeFixResult = fixes[activeArm] || fixes.on || fixes.off || currentIncident?.fix_result
+  const evidence = activeDiagData?.evidence || currentIncident?.evidence
 
-  const steps = isVerified
-    ? [
-        { label: 'Detect', state: 'done' },
-        { label: 'Diagnose', state: 'done' },
-        { label: 'Approve', state: 'done' },
-        { label: 'Apply fix', state: 'done' },
-        { label: 'Verify', state: 'done' },
-      ]
-    : [
-        { label: 'Detect', state: degraded || anyDiag || activeIncident ? 'done' : 'idle' },
-        { label: 'Diagnose', state: diagBusy.on || diagBusy.off ? 'active' : anyDiag ? 'done' : 'idle' },
-        { label: 'Approve', state: anyFix || currentIncident?.state === 'APPROVED' ? 'done' : anyDiag ? 'active' : 'idle' },
-        { label: 'Apply fix', state: busy.startsWith('fix') ? 'active' : anyFix || currentIncident?.state === 'APPLIED' ? 'done' : 'idle' },
-        { label: 'Verify', state: anyFix ? (recovered ? 'done' : 'bad') : 'idle' },
-      ]
+  // Real KPI computations
+  const openCount = filteredIncidents.filter(
+    (i) => ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) || ['detected', 'codefix_proposed'].includes(i.status)
+  ).length
+  const needsApprovalCount = filteredIncidents.filter(
+    (i) =>
+      (i.state === 'OPEN' || ['detected', 'codefix_proposed'].includes(i.status)) &&
+      (i.policy_decision?.decision === 'NEEDS_APPROVAL' || !i.policy_decision)
+  ).length
+  const todayStartSec = new Date().setHours(0, 0, 0, 0) / 1000
+  const resolvedTodayCount = filteredIncidents.filter(
+    (i) =>
+      (i.state === 'VERIFIED' || i.status === 'VERIFIED') &&
+      ((i.resolved_at || i.started_at || 0) >= todayStartSec)
+  ).length
+  const mttfValues = filteredIncidents
+    .filter((i) => i.state === 'VERIFIED' || i.status === 'VERIFIED')
+    .map((i) => i.fix_result?.seconds_to_resolve)
+    .filter((v) => typeof v === 'number')
+  const meanTimeToFix =
+    mttfValues.length > 0
+      ? Number((mttfValues.reduce((a, b) => a + b, 0) / mttfValues.length).toFixed(2))
+      : null
+
+  // Windowed samples for LatencyChart
+  const cutoffSec = Date.now() / 1000 - (RANGE_SECONDS[timeRange] || 900)
+  const windowedSamples = hist.filter((s) => s.ts >= cutoffSec)
 
   const handleResetDemoData = () => {
     resetRun()
     refreshMemory()
     refreshIncidents()
-    setCodefixProposal(null)
-    setCodefixResult(null)
+    refreshAudit()
     setToast('Demo data reset successfully.')
     setTimeout(() => setToast(''), 4000)
   }
@@ -429,306 +469,219 @@ export default function App() {
   const handleMemoryReset = (modeLabel) => {
     refreshMemory()
     api.state().then(setSt).catch(() => {})
-    setToast(modeLabel === 'trained' ? 'Memory reset to trained (seeded history loaded).' : 'Memory reset to untrained (empty).')
+    setToast(
+      modeLabel === 'trained'
+        ? 'Memory reset to trained (seeded history loaded).'
+        : 'Memory reset to untrained (empty).'
+    )
     setTimeout(() => setToast(''), 4000)
   }
 
-  return (
-    <div className="relative flex h-[100dvh] w-full overflow-hidden gap-5 p-5">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
-        <div className="absolute -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-cyan-500/20 blur-[120px]" />
-        <div className="absolute top-1/3 -right-40 h-[32rem] w-[32rem] rounded-full bg-blue-600/20 blur-[140px]" />
-        <div className="absolute -bottom-40 left-1/3 h-[26rem] w-[26rem] rounded-full bg-teal-500/15 blur-[120px]" />
-      </div>
+  const cardAnim = (idx) => ({
+    initial: { opacity: 0, y: 10 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.25, delay: idx * 0.04 },
+  })
 
+  return (
+    <div className="relative flex h-[100dvh] w-full overflow-hidden gap-4 p-4">
       <Sidebar
         tab={tab}
         setTab={setTab}
         online={st.online}
         mode={st.mode}
-        demoMode={Boolean(st.demo_mode)}
         onResetDemoData={handleResetDemoData}
-        onMemoryReset={handleMemoryReset}
       />
 
-      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto pr-2">
-        <div className="pb-10">
-          {tab === 'audit_policy' ? (
-            <AuditPolicyView />
-          ) : tab === 'memory' ? (
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-4">
+        <TopBar
+          st={st}
+          services={services}
+          selectedService={selectedService}
+          setSelectedService={setSelectedService}
+          timeRange={timeRange}
+          setTimeRange={setTimeRange}
+          selectedFault={selectedFault}
+          setSelectedFault={setSelectedFault}
+          onBreak={breakIt}
+          onReset={reset}
+          busy={busy}
+          integrations={integrations}
+          onMemoryReset={handleMemoryReset}
+        />
+
+        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto pr-1">
+          {tab === 'memory' ? (
             <MemoryView items={mem} onClear={clearMemory} />
           ) : tab === 'benchmark' ? (
             <BenchmarkView />
           ) : tab === 'business_impact' ? (
             <BusinessImpactView />
+          ) : tab === 'audit_policy' ? (
+            <AuditPolicyView />
+          ) : tab === 'integrations' ? (
+            <IntegrationsView demoMode={Boolean(st.demo_mode)} />
+          ) : initialLoading ? (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+              <div className="xl:col-span-3 space-y-4">
+                <div className="glass-card h-72 animate-pulse" />
+                <div className="glass-card h-80 animate-pulse" />
+              </div>
+              <div className="xl:col-span-5 space-y-4">
+                <div className="glass-card h-56 animate-pulse" />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="glass-card h-24 animate-pulse" />
+                  ))}
+                </div>
+                <div className="glass-card h-56 animate-pulse" />
+              </div>
+              <div className="xl:col-span-4 space-y-4">
+                <div className="glass-card h-96 animate-pulse" />
+                <div className="glass-card h-52 animate-pulse" />
+              </div>
+            </div>
           ) : (
-            <div className="space-y-6">
-              <div className="flex items-end justify-between flex-wrap gap-4">
-                <div>
-                  <h1 className="text-3xl font-bold">Incident Command</h1>
-                  <p className="text-white/50 mt-1 flex items-center gap-2">
-                    checkout-service {st.version || ''}
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${degraded ? 'bg-rose-400/10 border-rose-400/30 text-rose-300' : 'bg-emerald-400/10 border-emerald-400/30 text-emerald-300'}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${degraded ? 'bg-rose-400 animate-pulse' : 'bg-emerald-400'}`} />
-                      {!st.online ? 'Offline' : degraded ? 'Degraded' : 'Healthy'}
-                    </span>
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 flex-wrap">
-                  {/* Service registry filter */}
-                  <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white/80">
-                    <Layers size={14} className="text-cyan-400" />
-                    <span className="text-white/40">Service:</span>
-                    <select
-                      value={selectedService}
-                      onChange={(e) => setSelectedService(e.target.value)}
-                      className="bg-transparent text-white focus:outline-none cursor-pointer font-medium"
-                    >
-                      <option value="all" className="bg-slate-900 text-white">All Services</option>
-                      {services.map((s) => (
-                        <option key={s.name} value={s.name} className="bg-slate-900 text-white font-mono">
-                          {s.name} ({s.risk_tier})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <button onClick={reset} disabled={!st.online || !!busy} className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass-soft text-sm text-white/70 hover:text-white hover:bg-white/10 transition disabled:opacity-40">
-                    <RotateCcw size={15} /> Reset
-                  </button>
-
-                  <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl p-1">
-                    <select
-                      value={selectedFault}
-                      onChange={(e) => setSelectedFault(e.target.value)}
-                      disabled={!st.online || !!busy}
-                      className="bg-transparent text-sm text-white/90 px-3 py-1.5 rounded-lg border-0 focus:outline-none cursor-pointer"
-                    >
-                      {FAULT_OPTIONS.map((f) => (
-                        <option key={f.id} value={f.id} className="bg-slate-900 text-white">
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      onClick={breakIt}
-                      disabled={!st.online || !!busy}
-                      className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-orange-500 text-sm font-semibold hover:brightness-110 transition disabled:opacity-40 shadow-lg shadow-rose-500/20"
-                    >
-                      <Flame size={15} /> {busy === 'break' ? 'Breaking…' : 'Break service'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {detectedIncident && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`glass-card rounded-2xl p-4 flex items-center justify-between flex-wrap gap-3 shadow-lg ${
-                    isVerified
-                      ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200 shadow-emerald-500/10'
-                      : detectedIncident.type === 'codefix'
-                      ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200 shadow-indigo-500/10'
-                      : 'border-amber-400/40 bg-amber-500/10 text-amber-200 shadow-amber-500/10'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`h-9 w-9 rounded-xl flex items-center justify-center ${
-                        isVerified
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : detectedIncident.type === 'codefix'
-                          ? 'bg-indigo-500/25 text-indigo-300'
-                          : 'bg-amber-500/20 text-amber-300'
-                      }`}
-                    >
-                      {isVerified ? (
-                        <CheckCircle2 size={20} className="text-emerald-400" />
-                      ) : (
-                        <Siren size={20} className="animate-pulse" />
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-semibold text-white">
-                          {isVerified
-                            ? 'Resolved'
-                            : detectedIncident.type === 'codefix'
-                            ? 'Code Bug Incident'
-                            : 'Infrastructure Incident'}
-                        </p>
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white font-mono">
-                          {detectedIncident.id}
-                        </span>
-                        <SourceBadge source={detectedIncident.source} />
-                        <span className="text-xs px-2 py-0.5 rounded-full font-mono bg-cyan-400/15 text-cyan-300 border border-cyan-400/30">
-                          svc: {detectedIncident.service || 'checkout'}
-                        </span>
-                        {isVerified ? (
-                          <>
-                            <span className="text-xs px-2 py-0.5 rounded-full font-semibold border bg-emerald-400/10 border-emerald-400/30 text-emerald-300">
-                              Status: VERIFIED
-                            </span>
-                            {(detectedIncident.fix_result?.verified_twice !== false &&
-                              detectedIncident.codefix_result?.verified_twice !== false) && (
-                              <span className="text-xs px-2 py-0.5 rounded-full font-semibold border bg-cyan-400/10 border-cyan-400/30 text-cyan-200">
-                                Verified twice
-                              </span>
-                            )}
-                          </>
-                        ) : detectedIncident.policy_decision ? (
-                          <span
-                            className={`text-xs px-2 py-0.5 rounded-full font-semibold border ${
-                              detectedIncident.policy_decision.decision === 'AUTO_APPLY'
-                                ? 'bg-emerald-400/10 border-emerald-400/30 text-emerald-300'
-                                : 'bg-amber-400/10 border-amber-400/30 text-amber-300'
-                            }`}
-                          >
-                            Policy: {detectedIncident.policy_decision.decision}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="text-xs text-white/70 mt-0.5">
-                        {isVerified
-                          ? (detectedIncident.codefix_result?.metrics?.p95_ms
-                              ? `Fix applied and verified: p95 ${detectedIncident.codefix_result.metrics.p95_ms}ms, ${detectedIncident.codefix_result.metrics.errors} errors`
-                              : detectedIncident.fix_result?.after?.p95_ms
-                              ? `Fix applied and verified: p95 ${detectedIncident.fix_result.after.p95_ms}ms, ${detectedIncident.fix_result.after.errors} errors`
-                              : 'Incident resolved & verified in production. All SLO checks passing.')
-                          : (detectedIncident.title || 'Incident detected by telemetry watcher.')}
-                      </p>
-                      {isVerified && detectedIncident.fix_result?.wrong_attempts_avoided != null && (
-                        <p className="text-xs text-emerald-200/90 mt-1 flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold">
-                            Wrong attempts avoided: {detectedIncident.fix_result.wrong_attempts_avoided}
-                          </span>
-                          {detectedIncident.fix_result.avoided_outage_minutes != null &&
-                            detectedIncident.fix_result.avoided_outage_minutes > 0 && (
-                              <span>
-                                · about {detectedIncident.fix_result.avoided_outage_minutes} min of outage avoided
-                              </span>
-                            )}
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-200">
-                            Measured from this run
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {detectedIncident.pr_url && (
-                      <a
-                        href={detectedIncident.pr_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-2 rounded-xl border border-indigo-400/30 bg-indigo-500/20 text-indigo-300 font-semibold text-xs hover:bg-indigo-500/30 transition flex items-center gap-1.5"
-                        title="View Pull Request on GitHub"
-                      >
-                        <GitPullRequest size={13} /> View PR <ExternalLink size={12} />
-                      </a>
-                    )}
-                    {!isVerified && (
-                      <button
-                        onClick={() => openDetectedIncident(detectedIncident)}
-                        className="px-4 py-2 rounded-xl bg-white text-slate-950 font-semibold text-xs hover:brightness-110 transition flex items-center gap-1.5 shadow-md"
-                      >
-                        {detectedIncident.type === 'codefix' ? <Code2 size={14} /> : <Brain size={14} />}
-                        {detectedIncident.type === 'codefix' ? 'View Code Fix Patch' : 'View Diagnosis'}
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleRollback(detectedIncident.id)}
-                      disabled={rollingBack}
-                      className="px-3 py-2 rounded-xl border border-rose-400/30 bg-rose-500/10 text-rose-300 font-semibold text-xs hover:bg-rose-500/20 transition flex items-center gap-1.5"
-                      title="Rollback fix to pre-incident state"
-                    >
-                      <RotateCcw size={13} className={rollingBack ? 'animate-spin' : ''} /> Rollback
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
+            <div className="space-y-4 pb-8">
               {!st.online && (
-                <div className="glass-card rounded-2xl p-4 border-rose-400/30 text-rose-200 text-sm">
-                  Can't reach the agent API. Start it with <code className="px-1.5 py-0.5 rounded bg-white/10">run.bat</code> (or see README), then this page connects automatically.
+                <div className="glass-card p-4 border-[#F87171]/40 text-[#F87171] text-xs font-medium">
+                  Cannot reach the agent API. Start it with{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-black/40 font-mono">python start.py</code>{' '}
+                  — this dashboard reconnects automatically.
                 </div>
               )}
 
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-                <StatsCard title="p95 latency" value={st.online ? `${st.p95_ms}ms` : '—'} sub={<><ArrowUpRight size={16} /> last 30s window</>} icon={Timer} gradient="from-cyan-400 to-blue-500" tone={st.p95_ms > 500 ? 'text-rose-400' : 'text-emerald-400'} />
-                <StatsCard title="Errors" value={st.online ? st.errors : '—'} sub="5xx in last 30s" icon={TriangleAlert} gradient="from-rose-500 to-orange-500" tone={st.errors > 0 ? 'text-rose-400' : 'text-emerald-400'} />
-                <StatsCard title="Memory" value={st.online && st.memory_mb != null ? `${st.memory_mb} MB` : '—'} sub="process memory" icon={HardDrive} gradient="from-teal-400 to-emerald-500" tone={st.memory_mb > 800 ? 'text-rose-400' : 'text-white/60'} />
-                <StatsCard title="Incidents learned" value={mem.length} sub={`${mem.filter((m) => m.worked).length} fixes worked`} icon={Brain} gradient="from-violet-500 to-blue-500" tone="text-cyan-300" />
-              </div>
-
-              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-                <div className="glass-card rounded-2xl p-6 xl:col-span-2">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="font-semibold flex items-center gap-2"><Activity size={16} className="text-cyan-300" /> Latency (p95)</p>
-                    <span className="text-xs text-white/40">live, 1.5s refresh</span>
-                  </div>
-                  <Sparkline values={hist.length ? hist : [0, 0]} color={degraded ? '#fb7185' : '#22d3ee'} />
+              {/* 3-Column Incident Command Center Grid */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+                {/* LEFT COLUMN */}
+                <div className="xl:col-span-3 space-y-4">
+                  <motion.div {...cardAnim(0)}>
+                    <HealthScoreGauge st={st} incidents={filteredIncidents} />
+                  </motion.div>
+                  <motion.div {...cardAnim(1)}>
+                    <InvestigationCard
+                      arm={activeArm}
+                      setArm={setActiveArm}
+                      diag={diag}
+                      diagBusy={diagBusy}
+                      diagNote={diagNote}
+                      fixes={fixes}
+                      canRun={canDiagnose}
+                      isGeminiMode={st.mode === 'gemini'}
+                      onRunSingle={(useMem) => diagnose(useMem)}
+                      onRunBoth={() => diagnoseBoth()}
+                      onUseOffline={(useMem) =>
+                        diagnose(useMem, {
+                          forceOffline: true,
+                          customNote: 'Switched to offline heuristic manually.',
+                        })
+                      }
+                    />
+                  </motion.div>
                 </div>
-                <div className="glass-card rounded-2xl p-6">
-                  <p className="font-semibold mb-3">Evidence</p>
-                  {evidence ? (
-                    <div className="space-y-3">
-                      <dl className="space-y-2 text-sm">
-                        {[
-                          ['Version', evidence.version],
-                          ['p95 before', `${evidence.p95_before_ms}ms`],
-                          ['p95 during', `${evidence.p95_after_ms}ms`],
-                          ['Errors', evidence.error_count],
-                          ['Top error', evidence.top_errors?.[0]?.[0] || '—'],
-                          ['Symptom', evidence.symptom_type || '—'],
-                          evidence.has_code_bug && ['Code Bug', evidence.code_exception],
-                          evidence.has_code_bug && ['Source File', `${evidence.code_file}:${evidence.code_line}`],
-                          ['First error', evidence.first_error_secs_after_change != null ? `${evidence.first_error_secs_after_change}s after change` : '—'],
-                          ['Config change', evidence.last_config_change ? `pool_hold_s=${evidence.last_config_change.pool_hold_s}` : '—'],
-                        ].filter(Boolean).map(([k, v]) => (
-                          <div key={k} className="flex justify-between gap-3">
-                            <dt className="text-white/45 shrink-0">{k}</dt>
-                            <dd className="text-white/85 text-right truncate" title={String(v)}>{v}</dd>
-                          </div>
-                        ))}
-                      </dl>
 
-                      {evidence.has_code_bug && !codefixProposal && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              const p = await api.codefixPropose()
-                              setCodefixProposal(p)
-                            } catch (e) {
-                              fail(e)
-                            }
-                          }}
-                          className="w-full py-2 px-3 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-semibold hover:bg-indigo-500/30 transition flex items-center justify-center gap-1.5"
-                        >
-                          <Code2 size={13} /> Propose Code Fix
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-white/45">Parsed from logs and metrics when the agent investigates.</p>
-                  )}
+                {/* CENTER COLUMN */}
+                <div className="xl:col-span-5 space-y-4">
+                  <motion.div {...cardAnim(2)}>
+                    <ServiceTopology
+                      st={st}
+                      incident={currentIncident}
+                      evidence={evidence}
+                      recoveredFlash={recoveredFlash}
+                    />
+                  </motion.div>
+
+                  {/* 4 Real KPI Tiles */}
+                  <motion.div {...cardAnim(3)} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      {
+                        label: 'Open Incidents',
+                        value: st.online ? openCount : null,
+                        color: openCount > 0 ? '#F5B748' : '#2DD4BF',
+                      },
+                      {
+                        label: 'Needs Approval',
+                        value: st.online ? needsApprovalCount : null,
+                        color: needsApprovalCount > 0 ? '#F87171' : '#2DD4BF',
+                      },
+                      {
+                        label: 'Resolved Today',
+                        value: st.online ? resolvedTodayCount : null,
+                        color: '#34D399',
+                      },
+                      {
+                        label: 'Mean Time To Fix',
+                        value: meanTimeToFix,
+                        decimals: 2,
+                        suffix: 's',
+                        color: '#22D3EE',
+                      },
+                    ].map((tile) => (
+                      <div key={tile.label} className="glass-card p-3.5">
+                        <p className="text-xs text-[#7FA8A8] leading-tight">{tile.label}</p>
+                        <p className="text-2xl font-bold mt-1.5" style={{ color: tile.color }}>
+                          <CountUp
+                            value={tile.value}
+                            decimals={tile.decimals || 0}
+                            suffix={tile.suffix || ''}
+                          />
+                        </p>
+                      </div>
+                    ))}
+                  </motion.div>
+
+                  <motion.div {...cardAnim(4)}>
+                    <LatencyChart
+                      samples={windowedSamples}
+                      faultMarkerTs={faultMarkerTs}
+                      fixMarkerTs={fixMarkerTs}
+                      degraded={degraded}
+                      timeRange={timeRange}
+                      online={st.online}
+                    />
+                  </motion.div>
+                </div>
+
+                {/* RIGHT COLUMN */}
+                <div className="xl:col-span-4 space-y-4">
+                  <motion.div {...cardAnim(5)}>
+                    <IncidentTimeline
+                      incident={currentIncident}
+                      diagData={activeDiagData}
+                      fixResult={activeFixResult}
+                      auditEntries={auditEntries}
+                      faultMarkerTs={faultMarkerTs}
+                      diagTs={diagTs}
+                      fixTs={fixMarkerTs}
+                    />
+                  </motion.div>
+                  <motion.div {...cardAnim(6)}>
+                    <ApprovalCard
+                      diagData={activeDiagData}
+                      incident={currentIncident}
+                      codefixProposal={codefixProposal}
+                      codefixResult={codefixResult}
+                      fixResult={activeFixResult}
+                      applying={busy.startsWith('fix')}
+                      codefixApplying={codefixApplying}
+                      rollingBack={rollingBack}
+                      onApproveInfra={() => approve(activeArm)}
+                      onApproveCodefix={approveCodefix}
+                      onReject={handleReject}
+                      onRollback={() => handleRollback(currentIncident?.id)}
+                    />
+                  </motion.div>
                 </div>
               </div>
 
-              <div className="glass-card rounded-2xl p-5">
-                <Pipeline steps={steps} />
-              </div>
-
+              {/* Code Fix Diff & Sandbox Card when code bug detected */}
               {(currentIncident?.codefix_proposal || codefixProposal) && (
-                <div id="codefix-section" className="space-y-3">
+                <motion.div {...cardAnim(7)} className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-semibold flex items-center gap-2 text-white">
-                      <Code2 className="text-indigo-400" size={20} /> Real Code Fix
+                    <h2 className="text-base font-bold flex items-center gap-2 text-[#E6FFFA]">
+                      <Code2 className="text-[#22D3EE]" size={18} /> Real Code Fix Patch
                     </h2>
-                    <span className="text-xs text-white/50">Verified in sandbox pytest</span>
+                    <span className="text-xs text-[#7FA8A8]">Pre-verified in pytest sandbox</span>
                   </div>
                   <CodeFixCard
                     proposal={
@@ -748,66 +701,33 @@ export default function App() {
                     }
                     rollingBack={rollingBack}
                   />
-                </div>
+                </motion.div>
               )}
 
-              <div id="diagnosis-section">
-                <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-                  <h2 className="text-xl font-semibold">Same incident, with and without memory</h2>
-                  {canDiagnose && (
-                    <button
-                      onClick={() => diagnoseBoth()}
-                      disabled={diagBusy.off || diagBusy.on || !!busy}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 border border-white/15 text-cyan-200 transition disabled:opacity-40"
-                    >
-                      {diagBusy.off || diagBusy.on ? 'Diagnosing both…' : 'Diagnose both (parallel)'}
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <DiagnosisCard
-                    memoryOn={false}
-                    data={diag.off}
-                    busy={diagBusy.off}
-                    isGeminiMode={st.mode === 'gemini'}
-                    fallbackNote={diagNote.off}
-                    canRun={canDiagnose}
-                    onRun={() => diagnose(false)}
-                    onUseOffline={() => diagnose(false, { forceOffline: true, customNote: 'Switched to offline rules manually.' })}
-                    onApprove={() => approve('off')}
-                    applying={busy === 'fix-off'}
-                    result={fixes.off}
-                    onRollback={() => handleRollback(detectedIncident?.id)}
-                    rollingBack={rollingBack}
-                  />
-                  <DiagnosisCard
-                    memoryOn
-                    data={diag.on}
-                    busy={diagBusy.on}
-                    isGeminiMode={st.mode === 'gemini'}
-                    fallbackNote={diagNote.on}
-                    canRun={canDiagnose}
-                    onRun={() => diagnose(true)}
-                    onUseOffline={() => diagnose(true, { forceOffline: true, customNote: 'Switched to offline rules manually.' })}
-                    onApprove={() => approve('on')}
-                    applying={busy === 'fix-on'}
-                    result={fixes.on}
-                    onRollback={() => handleRollback(detectedIncident?.id)}
-                    rollingBack={rollingBack}
-                  />
-                </div>
-                {!canDiagnose && st.online && <p className="text-sm text-white/40 mt-3">Click “Break service” to inject a failure, then let the agent investigate.</p>}
-              </div>
+              {/* BOTTOM FULL WIDTH: Incident Table */}
+              <motion.div {...cardAnim(8)}>
+                <IncidentTable
+                  incidents={filteredIncidents}
+                  onSelectIncident={selectIncident}
+                />
+              </motion.div>
             </div>
           )}
-        </div>
-      </main>
+        </main>
+      </div>
 
       <AnimatePresence>
         {toast && (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="fixed bottom-6 right-6 glass-card rounded-xl px-4 py-3 text-sm text-cyan-200 flex items-center gap-3 max-w-sm shadow-xl">
-            {toast}
-            <button onClick={() => setToast('')}><X size={14} /></button>
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="fixed bottom-5 right-5 z-50 glass-card px-4 py-3 text-xs font-medium text-[#2DD4BF] flex items-center gap-3 max-w-sm"
+          >
+            <span>{toast}</span>
+            <button onClick={() => setToast('')} aria-label="Dismiss notification">
+              <X size={14} />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
