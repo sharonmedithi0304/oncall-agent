@@ -50,7 +50,7 @@ export default function BenchmarkView() {
   const handleStart = async () => {
     setLoading(true)
     try {
-      await api.runBenchmark(rounds, seed)
+      await api.runBenchmark(rounds, [1, 2, 3, 4, 5])
       pollStatus()
     } catch (e) {
       console.error(e)
@@ -62,6 +62,10 @@ export default function BenchmarkView() {
   const off = summary?.memory_off
   const on = summary?.memory_on
   const perRound = data?.per_round || []
+  const perSeed = data?.per_seed || []
+  const seedsLabel = Array.isArray(data?.seeds) && data.seeds.length > 1
+    ? `Seeds ${data.seeds[0]}–${data.seeds[data.seeds.length - 1]}`
+    : `Seed ${data?.seed || seed}`
 
   // Dynamic headline computed strictly from the data
   let headline = summary?.headline
@@ -154,7 +158,7 @@ export default function BenchmarkView() {
             </div>
           </div>
           <span className="text-xs px-3 py-1 rounded-full bg-white/10 text-white/60 shrink-0">
-            Seed {data?.seed || seed} · {data?.rounds || rounds} rounds
+            {seedsLabel} · {data?.rounds || rounds} rounds
           </span>
         </motion.div>
       )}
@@ -165,20 +169,25 @@ export default function BenchmarkView() {
           {/* Metric 1: First-try Success Rate */}
           <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
             <div>
-              <p className="text-xs uppercase tracking-wider text-white/40 mb-1">First-Try Success Rate</p>
+              <p className="text-xs uppercase tracking-wider text-white/40 mb-1">First-Try Success Rate (Mean)</p>
               <p className="text-2xl font-bold">
-                {Math.round(on.first_try_success_rate * 100)}%
+                {(on.first_try_success_rate * 100).toFixed(1)}%
                 <span className="text-sm font-normal text-emerald-400 ml-2">
-                  (+{Math.round((on.first_try_success_rate - off.first_try_success_rate) * 100)}%)
+                  (+{((on.first_try_success_rate - off.first_try_success_rate) * 100).toFixed(1)} pts)
                 </span>
               </p>
+              {on.first_try_success_rate_min != null && (
+                <p className="text-[11px] text-white/50 mt-1">
+                  Range ON: {(on.first_try_success_rate_min * 100).toFixed(1)}–{(on.first_try_success_rate_max * 100).toFixed(1)}% · OFF: {(off.first_try_success_rate_min * 100).toFixed(1)}–{(off.first_try_success_rate_max * 100).toFixed(1)}%
+                </p>
+              )}
             </div>
 
             <div className="space-y-3 mt-4 text-xs">
               <div>
                 <div className="flex justify-between text-white/70 mb-1">
                   <span>Memory ON</span>
-                  <span className="font-semibold text-cyan-300">{Math.round(on.first_try_success_rate * 100)}%</span>
+                  <span className="font-semibold text-cyan-300">{(on.first_try_success_rate * 100).toFixed(1)}%</span>
                 </div>
                 <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                   <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${Math.round(on.first_try_success_rate * 100)}%` }} />
@@ -188,7 +197,7 @@ export default function BenchmarkView() {
               <div>
                 <div className="flex justify-between text-white/50 mb-1">
                   <span>Memory OFF</span>
-                  <span>{Math.round(off.first_try_success_rate * 100)}%</span>
+                  <span>{(off.first_try_success_rate * 100).toFixed(1)}%</span>
                 </div>
                 <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                   <div className="h-full bg-slate-500 rounded-full" style={{ width: `${Math.round(off.first_try_success_rate * 100)}%` }} />
@@ -200,13 +209,18 @@ export default function BenchmarkView() {
           {/* Metric 2: Average Wrong Attempts */}
           <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
             <div>
-              <p className="text-xs uppercase tracking-wider text-white/40 mb-1">Avg Wrong Attempts / Incident</p>
+              <p className="text-xs uppercase tracking-wider text-white/40 mb-1">Avg Wrong Attempts / Incident (Mean)</p>
               <p className="text-2xl font-bold">
                 {on.avg_wrong_attempts}
                 <span className="text-sm font-normal text-emerald-400 ml-2">
                   (vs {off.avg_wrong_attempts} OFF)
                 </span>
               </p>
+              {on.avg_wrong_attempts_min != null && (
+                <p className="text-[11px] text-white/50 mt-1">
+                  Range ON: {on.avg_wrong_attempts_min}–{on.avg_wrong_attempts_max} · OFF: {off.avg_wrong_attempts_min}–{off.avg_wrong_attempts_max}
+                </p>
+              )}
             </div>
 
             <div className="space-y-3 mt-4 text-xs">
@@ -241,13 +255,18 @@ export default function BenchmarkView() {
           {/* Metric 3: Average Recovery Time */}
           <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
             <div>
-              <p className="text-xs uppercase tracking-wider text-white/40 mb-1">Avg Time to Resolution</p>
+              <p className="text-xs uppercase tracking-wider text-white/40 mb-1">Avg Time to Resolution (Mean)</p>
               <p className="text-2xl font-bold">
                 {on.avg_seconds_to_recovery}s
                 <span className="text-sm font-normal text-emerald-400 ml-2">
                   (-{Math.round(((off.avg_seconds_to_recovery - on.avg_seconds_to_recovery) / off.avg_seconds_to_recovery) * 100)}%)
                 </span>
               </p>
+              {on.avg_seconds_to_recovery_min != null && (
+                <p className="text-[11px] text-white/50 mt-1">
+                  Range ON: {on.avg_seconds_to_recovery_min}–{on.avg_seconds_to_recovery_max}s · OFF: {off.avg_seconds_to_recovery_min}–{off.avg_seconds_to_recovery_max}s
+                </p>
+              )}
             </div>
 
             <div className="space-y-3 mt-4 text-xs">
@@ -374,6 +393,49 @@ export default function BenchmarkView() {
                 )
               })()}
             </svg>
+          </div>
+        </div>
+      )}
+
+      {/* Per-Seed Breakdown Table */}
+      {perSeed.length > 1 && (
+        <div className="glass-card rounded-2xl p-6">
+          <p className="font-semibold text-white mb-1">Per-Seed Robustness Breakdown ({perSeed.length} seeds)</p>
+          <p className="text-xs text-white/45 mb-3">
+            In each seed, the baseline heuristic&apos;s candidate action order is deterministically shuffled identically for both arms.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-white/40 border-b border-white/10 uppercase tracking-wider">
+                <tr>
+                  <th className="py-2 px-3">Seed</th>
+                  <th className="py-2 px-3">1st-Try (OFF → ON)</th>
+                  <th className="py-2 px-3">Wrong Attempts (OFF → ON)</th>
+                  <th className="py-2 px-3 text-right">Time to Fix (OFF → ON)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 text-white/80">
+                {perSeed.map((ps) => (
+                  <tr key={ps.seed} className="hover:bg-white/[0.02]">
+                    <td className="py-2 px-3 font-mono font-semibold text-cyan-300">Seed {ps.seed}</td>
+                    <td className="py-2 px-3">
+                      {(ps.memory_off.first_try_success_rate * 100).toFixed(1)}% →{' '}
+                      <span className="text-emerald-300 font-semibold">
+                        {(ps.memory_on.first_try_success_rate * 100).toFixed(1)}%
+                      </span>
+                    </td>
+                    <td className="py-2 px-3">
+                      {ps.memory_off.avg_wrong_attempts} →{' '}
+                      <span className="text-emerald-300 font-semibold">{ps.memory_on.avg_wrong_attempts}</span>
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono">
+                      {ps.memory_off.avg_seconds_to_recovery}s →{' '}
+                      <span className="text-cyan-300 font-semibold">{ps.memory_on.avg_seconds_to_recovery}s</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

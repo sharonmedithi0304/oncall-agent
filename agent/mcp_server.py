@@ -18,9 +18,9 @@ except (ImportError, ModuleNotFoundError):
     from mcp.server.mcpserver import MCPServer as FastMCP
 
 try:
-    from agent import audit, collect, memory, policy, research
+    from agent import approvals, audit, collect, memory, policy, research
 except ImportError:
-    import audit, collect, memory, policy, research
+    import approvals, audit, collect, memory, policy, research
 
 
 def get_data_dir() -> str:
@@ -261,8 +261,15 @@ def propose_fix(
         pol["reasons"] = reasons
 
     proposal_id = f"prop-{uuid.uuid4().hex[:8]}"
+    approval_rec = approvals.issue_approval(
+        incident_id=resolved_inc_id,
+        action=action,
+        evidence={"rationale": rationale, "diff": diff, "service": service},
+    )
     proposal_record: Dict[str, Any] = {
         "proposal_id": proposal_id,
+        "approval_id": approval_rec["approval_id"],
+        "approval_expires_at": approval_rec["expires_at"],
         "incident_id": resolved_inc_id,
         "service": service,
         "action": action,

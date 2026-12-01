@@ -104,6 +104,19 @@ export default function DiagnosisCard({
               {fallbackNote || 'Gemini timed out — fell back to offline heuristic.'}
             </div>
           )}
+          {d.validator_overrode && (
+            <div
+              className="rounded-xl px-3 py-2 bg-rose-500/10 border border-rose-400/30 text-xs text-rose-200 space-y-1"
+              title={d.validator_reason || 'Safety validator overrode the model proposal'}
+            >
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-100 font-semibold text-[11px]">
+                <ShieldAlert size={12} /> Validator overrode the model
+              </span>
+              {d.validator_reason && (
+                <p className="text-rose-200/85">{d.validator_reason}</p>
+              )}
+            </div>
+          )}
           <div>
             <p className="text-xs uppercase tracking-wider text-white/40 mb-1">Root cause</p>
             <p className="text-white/90">{d.root_cause}</p>
@@ -214,9 +227,21 @@ export default function DiagnosisCard({
           {result && (
             <div className="space-y-3">
               <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`rounded-xl p-4 border ${result.recovered ? 'bg-emerald-400/10 border-emerald-400/30' : 'bg-rose-400/10 border-rose-400/30'}`}>
-                <p className={`font-bold ${result.recovered ? 'text-emerald-300' : 'text-rose-300'}`}>
-                  {result.recovered ? 'RECOVERED' : result.auto_rolled_back ? 'FAILED - AUTO-ROLLED BACK' : 'NOT RECOVERED'}
-                </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className={`font-bold ${result.recovered ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    {result.recovered ? 'RECOVERED' : result.auto_rolled_back ? 'FAILED - AUTO-ROLLED BACK' : 'NOT RECOVERED'}
+                  </p>
+                  {result.recovered && result.verified_twice !== false && (
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-400/30 text-cyan-200 font-semibold">
+                      Verified twice
+                    </span>
+                  )}
+                </div>
+                {!result.recovered && result.failure_reason && (
+                  <p className="text-xs text-rose-200 font-semibold mt-1">
+                    Reason: {result.failure_reason}
+                  </p>
+                )}
                 <p className="text-white/80 mt-1">
                   p95 {result.before.p95_ms}ms → {result.after.p95_ms ?? 'n/a'}ms · errors {result.before.errors} → {result.after.errors}
                 </p>

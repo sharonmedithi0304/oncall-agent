@@ -256,6 +256,11 @@ export default function CodeFixCard({
             >
               {result.recovered ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
               {result.recovered ? 'VERIFIED RECOVERED IN PRODUCTION' : 'VERIFICATION FAILED'}
+              {result.recovered && result.verified_twice !== false && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-400/30 text-cyan-200 font-semibold ml-1">
+                  Verified twice
+                </span>
+              )}
             </span>
             {result.report_file && (
               <span className="text-xs text-white/60 font-mono">

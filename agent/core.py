@@ -5,6 +5,18 @@ import policy
 BASE = "http://127.0.0.1:8000"
 INCIDENT = {"started": None, "wrong_attempts": 0}
 FAST_MODE = False
+SUSTAINED_VERIFY_DELAY_S = 3.0
+FAST_SUSTAINED_VERIFY_DELAY_S = 0.05
+
+ALLOWED_ACTIONS = {
+    "rollback_config",
+    "scale_pool",
+    "restart_service",
+    "add_index",
+    "rollback_deploy",
+    "enable_circuit_breaker",
+    "enable_cache",
+}
 
 
 def set_fast_mode(enabled: bool):
@@ -88,13 +100,61 @@ def reset():
     INCIDENT["wrong_attempts"] = 0
 
 
+def verify_sustained_recovery(before=None, burst_n=None, slo_p95_ms=None, delay_s=None):
+    """
+    Verify recovery using two health bursts separated by ~3 seconds (shorter in FAST_MODE).
+    Recovery succeeds ONLY if both bursts pass the absolute SLO check.
+    """
+    n = burst_n if burst_n is not None else (8 if FAST_MODE else 10)
+    slo = slo_p95_ms if slo_p95_ms is not None else (200 if FAST_MODE else policy.get_slo_p95_ms())
+    wait_s = delay_s if delay_s is not None else (FAST_SUSTAINED_VERIFY_DELAY_S if FAST_MODE else SUSTAINED_VERIFY_DELAY_S)
+
+    after_first = burst(n)
+    first_passed = policy.is_service_healthy(after_first, before, slo_p95_ms=slo)
+    if not first_passed:
+        return {
+            "recovered": False,
+            "after": after_first,
+            "verified_twice": False,
+            "regressed": False,
+            "failure_reason": None,
+            "verification_bursts": [after_first],
+        }
+
+    if wait_s and wait_s > 0:
+        time.sleep(wait_s)
+
+    after_second = burst(n)
+    second_passed = policy.is_service_healthy(after_second, before, slo_p95_ms=slo)
+    if second_passed:
+        return {
+            "recovered": True,
+            "after": after_second,
+            "verified_twice": True,
+            "regressed": False,
+            "failure_reason": None,
+            "verification_bursts": [after_first, after_second],
+        }
+
+    return {
+        "recovered": False,
+        "after": after_second,
+        "verified_twice": False,
+        "regressed": True,
+        "failure_reason": "regressed after initial pass",
+        "verification_bursts": [after_first, after_second],
+    }
+
+
 def apply_fix(action, diagnosis, evidence, use_memory, memory_path=None, burst_n=None):
+    if not isinstance(action, str) or action not in ALLOWED_ACTIONS:
+        raise ValueError(f"Action '{action}' is not in the allowed ACTIONS whitelist")
+
     before = status()
     _req(f"/fix/{action}", "POST")
-    n = burst_n if burst_n is not None else (8 if FAST_MODE else 10)
-    after = burst(n)
-    slo = 200 if FAST_MODE else policy.get_slo_p95_ms()
-    recovered = policy.is_service_healthy(after, before, slo_p95_ms=slo)
+    verification = verify_sustained_recovery(before=before, burst_n=burst_n)
+    after = verification["after"]
+    recovered = verification["recovered"]
     secs = round(time.time() - INCIDENT["started"], 2) if INCIDENT["started"] else None
 
     if not recovered:
@@ -106,6 +166,10 @@ def apply_fix(action, diagnosis, evidence, use_memory, memory_path=None, burst_n
         "before": {"p95_ms": before.get("p95_ms", 0), "errors": before.get("errors", 0)},
         "after": after,
         "recovered": recovered,
+        "verified_twice": verification["verified_twice"],
+        "regressed": verification["regressed"],
+        "failure_reason": verification["failure_reason"],
+        "verification_bursts": verification["verification_bursts"],
         "seconds_to_resolve": secs,
         "wrong_attempts": wrong_attempts,
         "memory_on": use_memory,

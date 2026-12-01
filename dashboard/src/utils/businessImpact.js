@@ -20,20 +20,45 @@ export function extractRates(benchmarkResponse) {
   const wrongReductionRate = offWrong > 0 ? Math.max(0, (offWrong - onWrong) / offWrong) : 0
   const rounds = benchmarkResponse.rounds
   const seed = benchmarkResponse.seed
+  const seeds = benchmarkResponse.seeds
+  const perSeed = Array.isArray(benchmarkResponse.per_seed) ? benchmarkResponse.per_seed : []
+
+  const timeCuts = []
+  const wrongDiffs = []
+  for (const ps of perSeed) {
+    const po = ps?.memory_off
+    const pn = ps?.memory_on
+    if (po && pn && Number(po.avg_seconds_to_recovery) > 0) {
+      timeCuts.push(Math.max(0, (Number(po.avg_seconds_to_recovery) - Number(pn.avg_seconds_to_recovery)) / Number(po.avg_seconds_to_recovery)) * 100)
+    }
+    if (po && pn) {
+      wrongDiffs.push(Math.max(0, Number(po.avg_wrong_attempts) - Number(pn.avg_wrong_attempts)))
+    }
+  }
+
+  const timePct = Number((timeReductionRate * 100).toFixed(1))
+  const sourceText = Array.isArray(seeds) && seeds.length > 1
+    ? `Based on our benchmark: ${rounds} rounds across ${seeds.length} seeds (${seeds[0]}-${seeds[seeds.length - 1]}), memory the only difference. Your results will vary.`
+    : `Based on our benchmark: ${rounds} rounds, seed ${seed}, memory the only difference. Your results will vary.`
 
   return {
     rounds,
     seed,
+    seeds,
     off_avg_seconds: offSeconds,
     on_avg_seconds: onSeconds,
     off_avg_wrong_attempts: offWrong,
     on_avg_wrong_attempts: onWrong,
     time_to_fix_reduction_rate: timeReductionRate,
-    time_to_fix_reduction_pct: Number((timeReductionRate * 100).toFixed(1)),
+    time_to_fix_reduction_pct: timePct,
+    time_to_fix_reduction_pct_min: timeCuts.length ? Number(Math.min(...timeCuts).toFixed(1)) : timePct,
+    time_to_fix_reduction_pct_max: timeCuts.length ? Number(Math.max(...timeCuts).toFixed(1)) : timePct,
     wrong_attempts_avoided_per_incident: wrongAvoidedPerIncident,
+    wrong_attempts_avoided_min: wrongDiffs.length ? Number(Math.min(...wrongDiffs).toFixed(2)) : Number(wrongAvoidedPerIncident.toFixed(2)),
+    wrong_attempts_avoided_max: wrongDiffs.length ? Number(Math.max(...wrongDiffs).toFixed(2)) : Number(wrongAvoidedPerIncident.toFixed(2)),
     wrong_attempts_reduction_rate: wrongReductionRate,
     wrong_attempts_reduction_pct: Number((wrongReductionRate * 100).toFixed(1)),
-    source_text: `Based on our benchmark: ${rounds} rounds, seed ${seed}, memory the only difference. Your results will vary.`,
+    source_text: sourceText,
   }
 }
 

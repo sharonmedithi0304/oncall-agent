@@ -496,10 +496,15 @@ export default function BusinessImpactView() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono text-white/75">
               <div className="rounded-xl bg-black/30 border border-white/10 p-3 space-y-1">
-                <p className="text-cyan-300 font-semibold">Time-to-fix reduction</p>
+                <p className="text-cyan-300 font-semibold">Time-to-fix reduction (mean across seeds)</p>
                 <p>
                   ({rates.off_avg_seconds}s OFF − {rates.on_avg_seconds}s ON) / {rates.off_avg_seconds}s ={' '}
                   <span className="text-white font-semibold">{rates.time_to_fix_reduction_pct}%</span>
+                  {rates.time_to_fix_reduction_pct_min != null && rates.time_to_fix_reduction_pct_max !== rates.time_to_fix_reduction_pct_min && (
+                    <span className="text-white/55 ml-2">
+                      (range: {rates.time_to_fix_reduction_pct_min}–{rates.time_to_fix_reduction_pct_max}%)
+                    </span>
+                  )}
                 </p>
                 <p className="text-white/50">
                   Downtime saved/mo = incidents × avg_minutes × {rates.time_to_fix_reduction_pct}%
@@ -507,12 +512,17 @@ export default function BusinessImpactView() {
               </div>
 
               <div className="rounded-xl bg-black/30 border border-white/10 p-3 space-y-1">
-                <p className="text-cyan-300 font-semibold">Wrong production actions avoided</p>
+                <p className="text-cyan-300 font-semibold">Wrong production actions avoided (mean across seeds)</p>
                 <p>
                   ({rates.off_avg_wrong_attempts} OFF − {rates.on_avg_wrong_attempts} ON) ={' '}
                   <span className="text-white font-semibold">
                     {formatNum(rates.wrong_attempts_avoided_per_incident, 2)} / incident
                   </span>
+                  {rates.wrong_attempts_avoided_min != null && rates.wrong_attempts_avoided_max !== rates.wrong_attempts_avoided_min && (
+                    <span className="text-white/55 ml-2">
+                      (range: {rates.wrong_attempts_avoided_min}–{rates.wrong_attempts_avoided_max})
+                    </span>
+                  )}
                 </p>
                 <p className="text-white/50">
                   Actions avoided/mo = incidents × {formatNum(rates.wrong_attempts_avoided_per_incident, 2)}

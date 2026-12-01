@@ -735,16 +735,16 @@ def approve(proposal, memory_path=None, severity="critical"):
     # 1. Apply to real file
     apply_patch_to_file(diff_text, target_rel_path=file_path)
 
-    # 2. Run traffic burst to verify recovery
+    # 2. Run sustained two-burst traffic verification
     n = 10 if getattr(core, "FAST_MODE", False) else 20
-    after_burst = core.burst(n)
     threshold = 200 if getattr(core, "FAST_MODE", False) else 500
-    recovered = (
-        after_burst["errors"] == 0
-        and after_burst["p95_ms"] is not None
-        and after_burst["p95_ms"] < threshold
-    )
+    verification = core.verify_sustained_recovery(burst_n=n, slo_p95_ms=threshold)
+    after_burst = dict(verification["after"])
+    recovered = verification["recovered"]
     after_burst["recovered"] = recovered
+    after_burst["verified_twice"] = verification["verified_twice"]
+    after_burst["regressed"] = verification["regressed"]
+    after_burst["failure_reason"] = verification["failure_reason"]
 
     # 3. Handle git branch and PR
     git_info = handle_git_pr(
@@ -789,6 +789,9 @@ def approve(proposal, memory_path=None, severity="critical"):
     return {
         "incident_id": incident_id,
         "recovered": recovered,
+        "verified_twice": verification["verified_twice"],
+        "regressed": verification["regressed"],
+        "failure_reason": verification["failure_reason"],
         "metrics": after_burst,
         "git": git_info,
         "pr_url": git_info.get("pr_url"),

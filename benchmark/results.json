@@ -1,71 +1,944 @@
 {
-  "timestamp": 1795887502.6931117,
+  "timestamp": 1796109279.2557554,
   "rounds": 3,
-  "seed": 42,
+  "seed": "1-5",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "shuffled_baseline": true,
   "summary": {
     "memory_off": {
-      "first_try_success_rate": 0.167,
-      "avg_wrong_attempts": 1.67,
-      "avg_seconds_to_recovery": 3.53,
-      "total_incidents": 18
+      "first_try_success_rate": 0.3,
+      "first_try_success_rate_min": 0.167,
+      "first_try_success_rate_max": 0.333,
+      "avg_wrong_attempts": 1.07,
+      "avg_wrong_attempts_min": 0.83,
+      "avg_wrong_attempts_max": 1.33,
+      "avg_seconds_to_recovery": 2.19,
+      "avg_seconds_to_recovery_min": 2.05,
+      "avg_seconds_to_recovery_max": 2.32,
+      "total_incidents": 90
     },
     "memory_on": {
-      "first_try_success_rate": 0.722,
-      "avg_wrong_attempts": 0.56,
-      "avg_seconds_to_recovery": 1.5,
-      "total_incidents": 18
+      "first_try_success_rate": 0.767,
+      "first_try_success_rate_min": 0.722,
+      "first_try_success_rate_max": 0.778,
+      "avg_wrong_attempts": 0.35,
+      "avg_wrong_attempts_min": 0.28,
+      "avg_wrong_attempts_max": 0.44,
+      "avg_seconds_to_recovery": 1.48,
+      "avg_seconds_to_recovery_min": 1.44,
+      "avg_seconds_to_recovery_max": 1.54,
+      "total_incidents": 90
     },
-    "headline": "Memory cut wrong attempts by 66% and time-to-fix by 58%"
+    "headline": "Memory cut wrong attempts by 67% and time-to-fix by 32% (mean across 5 seeds)"
   },
+  "per_seed": [
+    {
+      "seed": 1,
+      "memory_off": {
+        "first_try_success_rate": 0.333,
+        "avg_wrong_attempts": 0.83,
+        "avg_seconds_to_recovery": 2.05,
+        "total_incidents": 18
+      },
+      "memory_on": {
+        "first_try_success_rate": 0.778,
+        "avg_wrong_attempts": 0.28,
+        "avg_seconds_to_recovery": 1.53,
+        "total_incidents": 18
+      },
+      "per_round": [
+        {
+          "round": 1,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 0.83,
+            "avg_seconds": 2.12,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 0.83,
+            "avg_seconds": 2.08,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 2,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 0.83,
+            "avg_seconds": 2.09,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.33,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 3,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 0.83,
+            "avg_seconds": 1.95,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.18,
+            "incidents": 6
+          }
+        }
+      ]
+    },
+    {
+      "seed": 2,
+      "memory_off": {
+        "first_try_success_rate": 0.333,
+        "avg_wrong_attempts": 1.17,
+        "avg_seconds_to_recovery": 2.32,
+        "total_incidents": 18
+      },
+      "memory_on": {
+        "first_try_success_rate": 0.778,
+        "avg_wrong_attempts": 0.39,
+        "avg_seconds_to_recovery": 1.44,
+        "total_incidents": 18
+      },
+      "per_round": [
+        {
+          "round": 1,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.17,
+            "avg_seconds": 2.29,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.17,
+            "avg_seconds": 2.11,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 2,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.17,
+            "avg_seconds": 2.41,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.12,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 3,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.17,
+            "avg_seconds": 2.25,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.11,
+            "incidents": 6
+          }
+        }
+      ]
+    },
+    {
+      "seed": 3,
+      "memory_off": {
+        "first_try_success_rate": 0.167,
+        "avg_wrong_attempts": 1.33,
+        "avg_seconds_to_recovery": 2.31,
+        "total_incidents": 18
+      },
+      "memory_on": {
+        "first_try_success_rate": 0.722,
+        "avg_wrong_attempts": 0.44,
+        "avg_seconds_to_recovery": 1.54,
+        "total_incidents": 18
+      },
+      "per_round": [
+        {
+          "round": 1,
+          "memory_off": {
+            "first_try_success_rate": 0.167,
+            "avg_wrong_attempts": 1.33,
+            "avg_seconds": 2.27,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 0.167,
+            "avg_wrong_attempts": 1.33,
+            "avg_seconds": 2.4,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 2,
+          "memory_off": {
+            "first_try_success_rate": 0.167,
+            "avg_wrong_attempts": 1.33,
+            "avg_seconds": 2.26,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.1,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 3,
+          "memory_off": {
+            "first_try_success_rate": 0.167,
+            "avg_wrong_attempts": 1.33,
+            "avg_seconds": 2.39,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.11,
+            "incidents": 6
+          }
+        }
+      ]
+    },
+    {
+      "seed": 4,
+      "memory_off": {
+        "first_try_success_rate": 0.333,
+        "avg_wrong_attempts": 1.0,
+        "avg_seconds_to_recovery": 2.16,
+        "total_incidents": 18
+      },
+      "memory_on": {
+        "first_try_success_rate": 0.778,
+        "avg_wrong_attempts": 0.33,
+        "avg_seconds_to_recovery": 1.44,
+        "total_incidents": 18
+      },
+      "per_round": [
+        {
+          "round": 1,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.1,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.2,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 2,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.15,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.09,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 3,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.24,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.03,
+            "incidents": 6
+          }
+        }
+      ]
+    },
+    {
+      "seed": 5,
+      "memory_off": {
+        "first_try_success_rate": 0.333,
+        "avg_wrong_attempts": 1.0,
+        "avg_seconds_to_recovery": 2.12,
+        "total_incidents": 18
+      },
+      "memory_on": {
+        "first_try_success_rate": 0.778,
+        "avg_wrong_attempts": 0.33,
+        "avg_seconds_to_recovery": 1.46,
+        "total_incidents": 18
+      },
+      "per_round": [
+        {
+          "round": 1,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.27,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.09,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 2,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.06,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.21,
+            "incidents": 6
+          }
+        },
+        {
+          "round": 3,
+          "memory_off": {
+            "first_try_success_rate": 0.333,
+            "avg_wrong_attempts": 1.0,
+            "avg_seconds": 2.03,
+            "incidents": 6
+          },
+          "memory_on": {
+            "first_try_success_rate": 1.0,
+            "avg_wrong_attempts": 0.0,
+            "avg_seconds": 1.09,
+            "incidents": 6
+          }
+        }
+      ]
+    }
+  ],
   "per_round": [
     {
       "round": 1,
       "memory_off": {
-        "first_try_success_rate": 0.167,
-        "avg_wrong_attempts": 1.67,
-        "avg_seconds": 4.66,
-        "incidents": 6
+        "first_try_success_rate": 0.3,
+        "avg_wrong_attempts": 1.07,
+        "avg_seconds": 2.21,
+        "incidents": 30
       },
       "memory_on": {
-        "first_try_success_rate": 0.167,
-        "avg_wrong_attempts": 1.67,
-        "avg_seconds": 2.73,
-        "incidents": 6
+        "first_try_success_rate": 0.3,
+        "avg_wrong_attempts": 1.07,
+        "avg_seconds": 2.18,
+        "incidents": 30
       }
     },
     {
       "round": 2,
       "memory_off": {
-        "first_try_success_rate": 0.167,
-        "avg_wrong_attempts": 1.67,
-        "avg_seconds": 3.14,
-        "incidents": 6
+        "first_try_success_rate": 0.3,
+        "avg_wrong_attempts": 1.07,
+        "avg_seconds": 2.19,
+        "incidents": 30
       },
       "memory_on": {
         "first_try_success_rate": 1.0,
         "avg_wrong_attempts": 0.0,
-        "avg_seconds": 0.93,
-        "incidents": 6
+        "avg_seconds": 1.17,
+        "incidents": 30
       }
     },
     {
       "round": 3,
       "memory_off": {
-        "first_try_success_rate": 0.167,
-        "avg_wrong_attempts": 1.67,
-        "avg_seconds": 2.78,
-        "incidents": 6
+        "first_try_success_rate": 0.3,
+        "avg_wrong_attempts": 1.07,
+        "avg_seconds": 2.17,
+        "incidents": 30
       },
       "memory_on": {
         "first_try_success_rate": 1.0,
         "avg_wrong_attempts": 0.0,
-        "avg_seconds": 0.84,
-        "incidents": 6
+        "avg_seconds": 1.1,
+        "incidents": 30
       }
     }
   ],
   "incidents": [
     {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.58,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.7,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.39,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.46,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.85,
+      "tried_actions": [
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.74,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 2.81,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.21,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.35,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.74,
+      "tried_actions": [
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.29,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.16,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.57,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.52,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.8,
+      "tried_actions": [
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.09,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.25,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.45,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.74,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.54,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.24,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.25,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.89,
+      "tried_actions": [
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.8,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.41,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.51,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.13,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.32,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.38,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.24,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.98,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.31,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.96,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.24,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.31,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 1,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.28,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.42,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 2,
       "arm": "memory_off",
       "round": 1,
       "fault": "memory_leak",
@@ -73,110 +946,1372 @@
       "attempts": 3,
       "first_try_success": false,
       "wrong_attempts": 2,
-      "seconds_to_resolve": 4.85,
+      "seconds_to_resolve": 3.44,
       "tried_actions": [
-        "scale_pool",
         "rollback_config",
+        "scale_pool",
         "restart_service"
       ]
     },
     {
+      "seed": 2,
       "arm": "memory_off",
       "round": 1,
       "fault": "slow_query",
       "recovered": true,
-      "attempts": 3,
+      "attempts": 2,
       "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 4.27,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.33,
       "tried_actions": [
         "restart_service",
-        "scale_pool",
         "add_index"
       ]
     },
     {
+      "seed": 2,
       "arm": "memory_off",
       "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.93,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.24,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.41,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.13,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.82,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.59,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.02,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.66,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.22,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.21,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.38,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.44,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.27,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.3,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.89,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.14,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.27,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.11,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.84,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.18,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.1,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.16,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.21,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.18,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.93,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 2,
       "fault": "bad_deploy",
       "recovered": true,
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
+      "seconds_to_resolve": 0.97,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.25,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.26,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.93,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.21,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.23,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.18,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 2,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.86,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.28,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.34,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.32,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.25,
+      "tried_actions": [
+        "restart_service",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.28,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.15,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.14,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.3,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.16,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.47,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.37,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.11,
+      "tried_actions": [
+        "restart_service",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.43,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.66,
+      "tried_actions": [
+        "restart_service",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.18,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.13,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.64,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.3,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.34,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.56,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.4,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.17,
+      "tried_actions": [
+        "restart_service",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.65,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.3,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.22,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.18,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.0,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.11,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.89,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.19,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.87,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.18,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.21,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.2,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.98,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 3,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.21,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.33,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.28,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.99,
+      "tried_actions": [
+        "scale_pool",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.42,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.2,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.36,
+      "tried_actions": [
+        "scale_pool",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.73,
+      "tried_actions": [
+        "scale_pool",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.42,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.66,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.17,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.68,
+      "tried_actions": [
+        "scale_pool",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.22,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 3.21,
+      "tried_actions": [
+        "scale_pool",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.62,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.3,
+      "tried_actions": [
+        "scale_pool",
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.28,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
       "seconds_to_resolve": 1.78,
       "tried_actions": [
-        "rollback_deploy"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 1,
-      "fault": "downstream_timeout",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 6.43,
-      "tried_actions": [
-        "restart_service",
         "scale_pool",
         "enable_circuit_breaker"
       ]
     },
     {
+      "seed": 4,
       "arm": "memory_off",
-      "round": 1,
-      "fault": "pool_exhaustion",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 5.17,
-      "tried_actions": [
-        "scale_pool",
-        "restart_service",
-        "rollback_config"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 1,
-      "fault": "cache_disabled",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 5.43,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "enable_cache"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 2,
+      "round": 3,
       "fault": "memory_leak",
       "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.26,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.28,
       "tried_actions": [
-        "scale_pool",
-        "rollback_config",
         "restart_service"
       ]
     },
     {
-      "arm": "memory_off",
-      "round": 2,
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.71,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.93,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 1.78,
+      "tried_actions": [
+        "scale_pool",
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 1,
       "fault": "pool_exhaustion",
       "recovered": true,
       "attempts": 3,
       "first_try_success": false,
       "wrong_attempts": 2,
-      "seconds_to_resolve": 3.4,
+      "seconds_to_resolve": 3.3,
       "tried_actions": [
         "scale_pool",
         "restart_service",
@@ -184,184 +2319,166 @@
       ]
     },
     {
-      "arm": "memory_off",
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 2.21,
+      "tried_actions": [
+        "rollback_config",
+        "restart_service",
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.25,
+      "tried_actions": [
+        "scale_pool",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.87,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
       "round": 2,
       "fault": "bad_deploy",
       "recovered": true,
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
-      "seconds_to_resolve": 0.8,
+      "seconds_to_resolve": 0.91,
       "tried_actions": [
         "rollback_deploy"
       ]
     },
     {
-      "arm": "memory_off",
-      "round": 2,
-      "fault": "downstream_timeout",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 2.69,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "enable_circuit_breaker"
-      ]
-    },
-    {
-      "arm": "memory_off",
+      "seed": 4,
+      "arm": "memory_on",
       "round": 2,
       "fault": "cache_disabled",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.13,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "enable_cache"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 2,
-      "fault": "slow_query",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 5.54,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "add_index"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 3,
-      "fault": "memory_leak",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 4.22,
-      "tried_actions": [
-        "scale_pool",
-        "rollback_config",
-        "restart_service"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 3,
-      "fault": "slow_query",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.04,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "add_index"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 3,
-      "fault": "bad_deploy",
       "recovered": true,
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
-      "seconds_to_resolve": 0.78,
+      "seconds_to_resolve": 1.15,
       "tried_actions": [
-        "rollback_deploy"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 3,
-      "fault": "pool_exhaustion",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.23,
-      "tried_actions": [
-        "scale_pool",
-        "restart_service",
-        "rollback_config"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 3,
-      "fault": "downstream_timeout",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 2.29,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "enable_circuit_breaker"
-      ]
-    },
-    {
-      "arm": "memory_off",
-      "round": 3,
-      "fault": "cache_disabled",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.15,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
         "enable_cache"
       ]
     },
     {
+      "seed": 4,
       "arm": "memory_on",
-      "round": 1,
-      "fault": "memory_leak",
+      "round": 2,
+      "fault": "pool_exhaustion",
       "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.26,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.19,
       "tried_actions": [
-        "scale_pool",
-        "rollback_config",
-        "restart_service"
+        "rollback_config"
       ]
     },
     {
+      "seed": 4,
       "arm": "memory_on",
-      "round": 1,
+      "round": 2,
       "fault": "slow_query",
       "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.75,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.27,
       "tried_actions": [
-        "restart_service",
-        "scale_pool",
         "add_index"
       ]
     },
     {
+      "seed": 4,
       "arm": "memory_on",
-      "round": 1,
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.15,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.14,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.12,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.09,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 4,
+      "arm": "memory_on",
+      "round": 3,
       "fault": "bad_deploy",
       "recovered": true,
       "attempts": 1,
@@ -373,129 +2490,21 @@
       ]
     },
     {
+      "seed": 4,
       "arm": "memory_on",
-      "round": 1,
-      "fault": "downstream_timeout",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 2.48,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "enable_circuit_breaker"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 1,
-      "fault": "pool_exhaustion",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 2.82,
-      "tried_actions": [
-        "scale_pool",
-        "restart_service",
-        "rollback_config"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 1,
-      "fault": "cache_disabled",
-      "recovered": true,
-      "attempts": 3,
-      "first_try_success": false,
-      "wrong_attempts": 2,
-      "seconds_to_resolve": 3.24,
-      "tried_actions": [
-        "restart_service",
-        "scale_pool",
-        "enable_cache"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 2,
-      "fault": "memory_leak",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 1.12,
-      "tried_actions": [
-        "restart_service"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 2,
-      "fault": "pool_exhaustion",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 0.94,
-      "tried_actions": [
-        "rollback_config"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 2,
-      "fault": "bad_deploy",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 0.73,
-      "tried_actions": [
-        "rollback_deploy"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 2,
+      "round": 3,
       "fault": "downstream_timeout",
       "recovered": true,
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
-      "seconds_to_resolve": 0.7,
+      "seconds_to_resolve": 0.86,
       "tried_actions": [
         "enable_circuit_breaker"
       ]
     },
     {
-      "arm": "memory_on",
-      "round": 2,
-      "fault": "cache_disabled",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 1.13,
-      "tried_actions": [
-        "enable_cache"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 2,
-      "fault": "slow_query",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 0.96,
-      "tried_actions": [
-        "add_index"
-      ]
-    },
-    {
+      "seed": 4,
       "arm": "memory_on",
       "round": 3,
       "fault": "memory_leak",
@@ -503,74 +2512,537 @@
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
-      "seconds_to_resolve": 0.96,
+      "seconds_to_resolve": 1.14,
       "tried_actions": [
         "restart_service"
       ]
     },
     {
-      "arm": "memory_on",
-      "round": 3,
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 1,
       "fault": "slow_query",
       "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 0.98,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.04,
       "tried_actions": [
+        "restart_service",
         "add_index"
       ]
     },
     {
-      "arm": "memory_on",
-      "round": 3,
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.26,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.68,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.72,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 1,
       "fault": "bad_deploy",
       "recovered": true,
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
-      "seconds_to_resolve": 0.62,
+      "seconds_to_resolve": 0.97,
       "tried_actions": [
         "rollback_deploy"
       ]
     },
     {
-      "arm": "memory_on",
-      "round": 3,
-      "fault": "pool_exhaustion",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 0.88,
-      "tried_actions": [
-        "rollback_config"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 3,
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 1,
       "fault": "downstream_timeout",
-      "recovered": true,
-      "attempts": 1,
-      "first_try_success": true,
-      "wrong_attempts": 0,
-      "seconds_to_resolve": 0.69,
-      "tried_actions": [
-        "enable_circuit_breaker"
-      ]
-    },
-    {
-      "arm": "memory_on",
-      "round": 3,
-      "fault": "cache_disabled",
       "recovered": true,
       "attempts": 1,
       "first_try_success": true,
       "wrong_attempts": 0,
       "seconds_to_resolve": 0.93,
       "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.9,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.87,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.14,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
         "enable_cache"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.14,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.1,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.18,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.33,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.06,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.85,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.07,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.03,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_off",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.84,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.21,
+      "tried_actions": [
+        "restart_service",
+        "add_index"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 2,
+      "first_try_success": false,
+      "wrong_attempts": 1,
+      "seconds_to_resolve": 2.07,
+      "tried_actions": [
+        "restart_service",
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.19,
+      "tried_actions": [
+        "rollback_config",
+        "scale_pool",
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 3,
+      "first_try_success": false,
+      "wrong_attempts": 2,
+      "seconds_to_resolve": 3.27,
+      "tried_actions": [
+        "restart_service",
+        "scale_pool",
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.9,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 1,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.92,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.01,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.88,
+      "tried_actions": [
+        "rollback_deploy"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.34,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.23,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.38,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 2,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.43,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "cache_disabled",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.23,
+      "tried_actions": [
+        "enable_cache"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "pool_exhaustion",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.26,
+      "tried_actions": [
+        "rollback_config"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "downstream_timeout",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.85,
+      "tried_actions": [
+        "enable_circuit_breaker"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "slow_query",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.15,
+      "tried_actions": [
+        "add_index"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "memory_leak",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 1.14,
+      "tried_actions": [
+        "restart_service"
+      ]
+    },
+    {
+      "seed": 5,
+      "arm": "memory_on",
+      "round": 3,
+      "fault": "bad_deploy",
+      "recovered": true,
+      "attempts": 1,
+      "first_try_success": true,
+      "wrong_attempts": 0,
+      "seconds_to_resolve": 0.89,
+      "tried_actions": [
+        "rollback_deploy"
       ]
     }
   ]

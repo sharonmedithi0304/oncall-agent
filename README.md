@@ -33,23 +33,23 @@ Single-port production mode serves the built React dashboard at `/` and all API 
 
 ## Results
 
-Measured by the controlled A/B benchmark ([`benchmark/run.py`](benchmark/run.py), **3 rounds** x 6 fault types = 18 incidents per arm, **seed 42**, stored in [`benchmark/results.json`](benchmark/results.json)). Both arms use the **same offline heuristic reasoning**, **memory is the only difference**, and all recovery times are **simulated seconds on the demo service**:
+Measured by the controlled A/B benchmark ([`benchmark/run.py`](benchmark/run.py), **3 rounds** x 6 fault types = 18 incidents per arm per seed across **5 seeds (`1–5`)** = 90 incidents per arm total, stored in [`benchmark/results.json`](benchmark/results.json)). Both arms use the **same offline heuristic reasoning**, **memory is the only difference**, and all recovery times are **simulated seconds on the demo service**:
 
-| Metric | Memory OFF | Memory ON | Delta |
+| Metric | Memory OFF (Mean, Min–Max) | Memory ON (Mean, Min–Max) | Delta (Mean) |
 |---|---|---|---|
-| **First-try success rate** | **16.7%** (`0.167`) | **72.2%** (`0.722`, 100% in Rounds 2–3) | **+55.5 pts** |
-| **Average wrong attempts** | **1.67** | **0.56** | **-66%** |
-| **Average time to fix** | **3.53s** | **1.50s** | **-58%** |
+| **First-try success rate** | **30.0%** (`16.7%–33.3%`) | **76.7%** (`72.2%–77.8%`, 100% in Rounds 2–3) | **+46.7 pts** |
+| **Average wrong attempts** | **1.07** (`0.83–1.33`) | **0.35** (`0.28–0.44`) | **-67%** |
+| **Average time to fix** | **2.19s** (`2.05s–2.32s`) | **1.48s** (`1.44s–1.54s`) | **-32%** |
 
-> Headline from `benchmark/results.json`: *"Memory cut wrong attempts by 66% and time-to-fix by 58%"*.
+> Headline from `benchmark/results.json`: *"Memory cut wrong attempts by 67% and time-to-fix by 32% (mean across 5 seeds)"*.
 
 ## Key Features
 
 - **Single-Port Production Server**: [`start.py`](start.py) runs internal `demo_app` (`:8000`) and public `agent.api` (`:$PORT`, default `8001`) serving `dashboard/dist` at `/` with SPA fallback and `/api/health`.
 - **6 Infrastructure Faults + Real Source Code Patching**: Diagnoses & remediates runtime faults (`pool_exhaustion`, `slow_query`, `bad_deploy`, `memory_leak`, `downstream_timeout`, `cache_disabled`) and source-code tracebacks (`demo_app/checkout_logic.py`) verified inside an isolated `pytest` sandbox.
-- **Policy-Gated & Human-in-the-Loop**: Risk tiers (`policies.yaml`), Dashboard & 2-way Telegram approval, automatic pre-fix snapshots + rollback on SLO failure, and propose-only MCP server (`agent/mcp_server.py`).
-- **Tamper-Evident Audit & Citations**: SHA-256 hash-chained `audit.log` (`/api/audit/verify`), normalized Olostep troubleshooting citations (`agent/research.py`), 10-section GitHub PR bodies (`agent/pr_body.py`), and Markdown incident reports.
-- **Public Demo Safety (`DEMO_MODE=true`)**: Blocks remote git pushes/PRs, enforces 30 write-requests/min per-IP rate limiting on `/api`, rejects webhook ingest without a non-default `WEBHOOK_SECRET`, auto-resets demo data every 30 minutes, and shows a **Demo mode** badge in the sidebar.
+- **Policy-Gated, Backend-Enforced Approvals & Safety Validator**: Risk tiers (`policies.yaml`), single-use time-bounded `approval_id` tokens enforced on `/api/fix` and `/api/codefix/approve` (and shared with Telegram + `policy:auto`), a deterministic safety validator (`agent/validator.py`) between diagnosis and remediation (treating Olostep snippets as untrusted), sustained two-burst recovery verification with automatic rollback on regression, and propose-only MCP server (`agent/mcp_server.py`).
+- **Tamper-Evident Audit & Citations**: SHA-256 hash-chained `audit.log` (`/api/audit/verify` and non-destructive `/api/audit/tamper-test`), normalized Olostep troubleshooting citations (`agent/research.py`), 10-section GitHub PR bodies (`agent/pr_body.py`), and Markdown incident reports.
+- **Public Demo Safety (`DEMO_MODE=true`) & Optional `API_TOKEN`**: Blocks remote git pushes/PRs, enforces 30 write-requests/min per-IP rate limiting on `/api`, rejects webhook ingest without a non-default `WEBHOOK_SECRET`, auto-resets demo data every 30 minutes, and shows a **Demo mode** badge in the sidebar. When `API_TOKEN` is unset (including demo mode), the dashboard works with no login; when `API_TOKEN` is set in the environment, all mutating write endpoints (`/api/fix`, `/api/reset`, `/api/memory`, `/api/admin/*`, `/api/codefix/*`, etc.) require `Authorization: Bearer <token>`.
 
 ## Documentation
 
@@ -194,17 +194,18 @@ The agent supports real production integrations that degrade gracefully with cle
 
 ## How We Measure (Memory vs No-Memory Benchmark)
 
-The benchmark runner (`python -m benchmark.run --rounds 3 --seed 42`) executes an honest, controlled comparison between two arms: **Memory OFF** and **Memory ON**.
+The benchmark runner (`python -m benchmark.run`) executes an honest, controlled comparison across **5 seeds (`1–5`)** between two arms: **Memory OFF** and **Memory ON** (you can also run a single seed with `--rounds 3 --seed 42`).
 
-- **Fixed Seed & Same Sequence**: All 6 faults are evaluated across N rounds in identical pseudorandom order for both arms using a deterministic seed (`--seed 42`).
-- **Identical Reasoning (Zero Rigging)**: The offline diagnostic heuristic applies identical evidence-based priors for both arms. Neither arm has code branching on `use_memory` inside the reasoning logic.
-- **Memory is the Only Difference**: The Memory ON arm recalls past incidents matching the error/symptom signature from an isolated memory store (`memory_on.json`), prioritizing actions that worked and pruning actions that failed. The Memory OFF arm starts fresh every time (`memory_off.json` is never read).
+- **Shuffled Baseline Ordering (5 Seeds)**: The offline baseline's wrong-first action order is a fixed heuristic (`agent/diagnose.py`), not a claim about real-world runbook ordering. We shuffled each fault's candidate action order deterministically across 5 seeds (`1–5`) to check that the memory benefit is not an artifact of one hardcoded ordering.
+- **Identical Reasoning (Zero Rigging)**: Within each seed, both Memory OFF and Memory ON receive the exact same shuffled heuristic order and apply identical evidence-based priors. Neither arm has code branching on `use_memory` inside the reasoning logic.
+- **Memory is the Only Difference**: The Memory ON arm recalls past incidents matching the error/symptom signature from an isolated memory store (`benchmark_memory_on.json`), prioritizing actions that worked and pruning actions that failed. The Memory OFF arm starts fresh every time (`benchmark_memory_off.json` is never read).
 - **Session Context**: Within a single incident attempt loop, both arms may exclude actions already attempted in that immediate incident session (session context != cross-incident memory).
-- **Caveats**: In synthetic local benchmarks, network conditions and database concurrency are simulated in-process; production environments would introduce variable latency noise and multi-service dependencies.
+- **Simulated Seconds & Caveats**: All recovery times are **simulated seconds** on the local FastAPI demo service (`demo_app`), where network conditions and database concurrency are simulated in-process; production environments would introduce variable latency noise and multi-service dependencies.
 
 Run benchmark via CLI:
 ```bash
-python -m benchmark.run --rounds 3 --seed 42
+python -m benchmark.run                  # 3 rounds across seeds 1-5 (shuffled baseline)
+python -m benchmark.run --rounds 3 --seed 42   # single-seed run
 ```
 Or open the **Benchmark** tab directly in the dashboard UI.
 

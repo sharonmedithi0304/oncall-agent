@@ -53,21 +53,49 @@ def extract_reduction_rates(benchmark_data: Dict[str, Any]) -> Optional[Dict[str
 
     rounds = benchmark_data.get("rounds")
     seed = benchmark_data.get("seed")
-    source_text = (
-        f"Based on our benchmark: {rounds} rounds, seed {seed}, "
-        "memory the only difference. Your results will vary."
-    )
+    seeds = benchmark_data.get("seeds")
+    per_seed = benchmark_data.get("per_seed") or []
+
+    if isinstance(seeds, list) and len(seeds) > 1:
+        source_text = (
+            f"Based on our benchmark: {rounds} rounds across {len(seeds)} seeds "
+            f"({seeds[0]}-{seeds[-1]}), memory the only difference. Your results will vary."
+        )
+    else:
+        source_text = (
+            f"Based on our benchmark: {rounds} rounds, seed {seed}, "
+            "memory the only difference. Your results will vary."
+        )
+
+    time_cuts = []
+    wrong_diffs = []
+    for ps in per_seed:
+        po = ps.get("memory_off") or {}
+        pn = ps.get("memory_on") or {}
+        s_off = po.get("avg_seconds_to_recovery")
+        s_on = pn.get("avg_seconds_to_recovery")
+        w_off = po.get("avg_wrong_attempts")
+        w_on = pn.get("avg_wrong_attempts")
+        if isinstance(s_off, (int, float)) and s_off > 0 and isinstance(s_on, (int, float)):
+            time_cuts.append(max(0.0, (s_off - s_on) / s_off) * 100)
+        if isinstance(w_off, (int, float)) and isinstance(w_on, (int, float)):
+            wrong_diffs.append(max(0.0, w_off - w_on))
 
     return {
         "rounds": rounds,
         "seed": seed,
+        "seeds": seeds,
         "off_avg_seconds": off_seconds,
         "on_avg_seconds": on_seconds,
         "off_avg_wrong_attempts": off_wrong,
         "on_avg_wrong_attempts": on_wrong,
         "time_to_fix_reduction_rate": time_to_fix_reduction_rate,
         "time_to_fix_reduction_pct": round(time_to_fix_reduction_rate * 100, 1),
+        "time_to_fix_reduction_pct_min": round(min(time_cuts), 1) if time_cuts else round(time_to_fix_reduction_rate * 100, 1),
+        "time_to_fix_reduction_pct_max": round(max(time_cuts), 1) if time_cuts else round(time_to_fix_reduction_rate * 100, 1),
         "wrong_attempts_avoided_per_incident": wrong_attempts_avoided_per_incident,
+        "wrong_attempts_avoided_min": round(min(wrong_diffs), 2) if wrong_diffs else round(wrong_attempts_avoided_per_incident, 2),
+        "wrong_attempts_avoided_max": round(max(wrong_diffs), 2) if wrong_diffs else round(wrong_attempts_avoided_per_incident, 2),
         "wrong_attempts_reduction_rate": wrong_attempts_reduction_rate,
         "wrong_attempts_reduction_pct": round(wrong_attempts_reduction_rate * 100, 1),
         "source_text": source_text,

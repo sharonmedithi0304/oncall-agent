@@ -1,4 +1,4 @@
-import os, sys, threading, time, urllib.request, uuid, json, shutil
+import os, sys, threading, time, urllib.request, uuid, json, shutil, hmac
 from typing import Optional
 from contextlib import asynccontextmanager
 
@@ -8,7 +8,7 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from fastapi import FastAPI, HTTPException, Body, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n, research, impact
+import core, memory, diagnose as dg, codefix, ingest, policy, audit, telegram_bot, n8n, research, impact, approvals, validator
 
 APP_VERSION = "1.0.0"
 _START_TIME = time.time()
@@ -273,6 +273,13 @@ def _watcher():
                         try:
                             proposal = codefix.propose(incident_id=inc_id, service=service)
                             proposal["incident_id"] = inc_id
+                            appr = approvals.issue_approval(
+                                inc_id,
+                                "codefix",
+                                evidence=proposal.get("traceback_info") or proposal,
+                            )
+                            proposal["approval_id"] = appr["approval_id"]
+                            inc["approval_id"] = appr["approval_id"]
                             inc["codefix_proposal"] = proposal
                             pol = policy.evaluate_policy(
                                 action="codefix",
@@ -307,6 +314,9 @@ def _watcher():
                             )
                             d["policy_decision"] = pol
                             inc["policy_decision"] = pol
+                            appr = approvals.issue_approval(inc_id, d.get("action", "unknown"), evidence=ev)
+                            d["approval_id"] = appr["approval_id"]
+                            inc["approval_id"] = appr["approval_id"]
                             audit.record_audit_event("diagnosed", incident_id=inc_id, actor="agent:diagnose", details={"action": d.get("action"), "root_cause": d.get("root_cause")})
                             audit.record_audit_event("policy_decision", incident_id=inc_id, actor="policy:engine", details=pol)
                             if not inc.get("notified") and pol.get("decision") == "NEEDS_APPROVAL":
@@ -321,14 +331,14 @@ def _watcher():
             print(f"[watcher exception] {ex}\n{traceback.format_exc()}")
 
 
-def _run_benchmark_task(rounds=3, seed=42):
+def _run_benchmark_task(rounds=3, seed=42, seeds=None):
     from benchmark.run import run_benchmark
     def _cb(p):
         with benchmark_lock:
             BENCHMARK_STATUS.update(p)
 
     try:
-        run_benchmark(rounds=rounds, seed=seed, fast=True, progress_callback=_cb)
+        run_benchmark(rounds=rounds, seed=seed, seeds=seeds, fast=True, progress_callback=_cb)
         with benchmark_lock:
             BENCHMARK_STATUS["running"] = False
             BENCHMARK_STATUS["percent"] = 100.0
@@ -401,12 +411,37 @@ app = FastAPI(title="On-call agent API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
+def get_api_token() -> str:
+    return (os.environ.get("API_TOKEN") or "").strip()
+
+
 @app.middleware("http")
 async def demo_rate_limit_middleware(request: Request, call_next):
+    path = request.url.path
+    is_write = request.method not in ("GET", "HEAD", "OPTIONS")
+
+    # Optional API_TOKEN bearer protection for write endpoints (unset in open demo mode)
+    api_token = get_api_token()
+    if (
+        api_token
+        and is_write
+        and path.startswith("/api")
+        and not path.startswith("/api/ingest/")
+        and path != "/api/business-impact/calculate"
+    ):
+        auth_header = request.headers.get("Authorization") or ""
+        prefix = "Bearer "
+        supplied = auth_header[len(prefix):].strip() if auth_header.startswith(prefix) else ""
+        if not supplied or not hmac.compare_digest(supplied, api_token):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Unauthorized: missing or invalid Authorization: Bearer <token>"},
+            )
+
     if (
         is_demo_mode()
-        and request.url.path.startswith("/api")
-        and request.method not in ("GET", "HEAD", "OPTIONS")
+        and path.startswith("/api")
+        and is_write
     ):
         ip = _client_ip(request)
         now = time.monotonic()
@@ -503,6 +538,13 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
         inc_data["status"] = "codefix_proposed"
         try:
             proposal = codefix.propose(incident_id=inc_id, service=incident_obj.service)
+            appr = approvals.issue_approval(
+                inc_id,
+                "codefix",
+                evidence=proposal.get("traceback_info") or proposal,
+            )
+            proposal["approval_id"] = appr["approval_id"]
+            inc_data["approval_id"] = appr["approval_id"]
             inc_data["codefix_proposal"] = proposal
             pol = policy.evaluate_policy(
                 action="codefix",
@@ -540,6 +582,9 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
             )
             d["policy_decision"] = pol
             inc_data["policy_decision"] = pol
+            appr = approvals.issue_approval(inc_id, d.get("action", "unknown"), evidence=ev)
+            d["approval_id"] = appr["approval_id"]
+            inc_data["approval_id"] = appr["approval_id"]
 
             audit.record_audit_event(
                 "diagnosed",
@@ -553,74 +598,118 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
                 inc_data["notified"] = True
                 telegram_bot.notify_needs_approval(inc_data)
 
-            # Auto-apply if policy allows
+            # Auto-apply if policy allows (must validate action and consume approval atomically)
             if pol.get("decision") == "AUTO_APPLY":
-                policy.record_auto_applied_fix()
-                inc_data["state"] = "APPROVED"
-                audit.record_audit_event("approved", incident_id=inc_id, actor="policy:auto_apply", details={"action": d.get("action")})
-                take_snapshot(inc_id, "infrastructure")
-
-                inc_data["state"] = "APPLIED"
-                audit.record_audit_event("applied", incident_id=inc_id, actor="policy:auto_apply", details={"action": d.get("action")})
-                t_fix_start = time.monotonic()
-                fix_res = core.apply_fix(d["action"], d, ev, use_memory=True)
-                measured_dur = fix_res.get("seconds_to_resolve")
-                if measured_dur is None:
-                    elapsed_s = round(time.monotonic() - t_fix_start, 2)
-                    measured_dur = elapsed_s if elapsed_s >= 0.05 else None
-
-                recovered = fix_res.get("recovered", False)
-                before_m = fix_res.get("before", {})
-                after_m = fix_res.get("after", {})
-
-                p95_before = before_m.get("p95_ms") or 0
-                p95_after = after_m.get("p95_ms") or 0
-                errors_after = after_m.get("errors", 0)
-
-                # Auto-rollback only if unhealthy by absolute health definition
-                slo_val = 200 if getattr(core, "FAST_MODE", False) else policy.get_slo_p95_ms()
-                healthy = policy.is_service_healthy(after_m, before_m, slo_p95_ms=slo_val)
-                if not healthy:
+                chosen_action = d.get("action")
+                if chosen_action not in core.ALLOWED_ACTIONS:
                     audit.record_audit_event(
-                        "verified",
+                        "fix_rejected",
                         incident_id=inc_id,
-                        actor="system:verification",
-                        details={
-                            "action": d.get("action"),
-                            "recovered": False,
-                            "duration_s": measured_dur,
-                            "before": before_m,
-                            "after": after_m,
-                        },
+                        actor="policy:auto",
+                        details={"action": chosen_action, "reason": "Action not in ALLOWED_ACTIONS whitelist"},
                     )
-                    execute_rollback(
-                        inc_id,
-                        actor="system:auto_rollback",
-                        reason=f"Verification failed: {errors_after} errors, p95 {p95_after}ms",
-                    )
-                    inc_data["state"] = "ROLLED_BACK"
-                    inc_data["status"] = "rolled_back"
-                elif recovered:
-                    proof = impact.compute_incident_proof(d, use_memory=True)
-                    fix_res.update(proof)
-                    audit.record_audit_event(
-                        "verified",
+                else:
+                    ok_appr, reason_appr, _ = approvals.consume_approval(
+                        appr["approval_id"],
+                        action=chosen_action,
                         incident_id=inc_id,
-                        actor="system:verification",
-                        details={
-                            "action": d.get("action"),
-                            "recovered": True,
-                            "duration_s": measured_dur,
-                            "before": before_m,
-                            "after": after_m,
-                            "wrong_attempts_avoided": proof["wrong_attempts_avoided"],
-                            "skipped_failed_actions": proof["skipped_failed_actions"],
-                        },
                     )
-                    inc_data["state"] = "VERIFIED"
-                    inc_data["status"] = "VERIFIED"
-                    inc_data["resolved_at"] = time.time()
-                    inc_data["fix_result"] = fix_res
+                    if not ok_appr:
+                        audit.record_audit_event(
+                            "fix_rejected",
+                            incident_id=inc_id,
+                            actor="policy:auto",
+                            details={"action": chosen_action, "approval_id": appr["approval_id"], "reason": reason_appr},
+                        )
+                    else:
+                        policy.record_auto_applied_fix()
+                        inc_data["state"] = "APPROVED"
+                        audit.record_audit_event(
+                            "approved",
+                            incident_id=inc_id,
+                            actor="policy:auto",
+                            details={"action": chosen_action, "approval_id": appr["approval_id"]},
+                        )
+                        take_snapshot(inc_id, "infrastructure")
+
+                        inc_data["state"] = "APPLIED"
+                        audit.record_audit_event("applied", incident_id=inc_id, actor="policy:auto", details={"action": chosen_action})
+                        t_fix_start = time.monotonic()
+                        fix_res = core.apply_fix(chosen_action, d, ev, use_memory=True)
+                        measured_dur = fix_res.get("seconds_to_resolve")
+                        if measured_dur is None:
+                            elapsed_s = round(time.monotonic() - t_fix_start, 2)
+                            measured_dur = elapsed_s if elapsed_s >= 0.05 else None
+
+                        recovered = fix_res.get("recovered", False)
+                        before_m = fix_res.get("before", {})
+                        after_m = fix_res.get("after", {})
+
+                        p95_before = before_m.get("p95_ms") or 0
+                        p95_after = after_m.get("p95_ms") or 0
+                        errors_after = after_m.get("errors", 0)
+
+                        # Auto-rollback only if unhealthy by absolute health definition or regressed after initial pass
+                        slo_val = 200 if getattr(core, "FAST_MODE", False) else policy.get_slo_p95_ms()
+                        healthy = (
+                            not fix_res.get("regressed")
+                            and policy.is_service_healthy(after_m, before_m, slo_p95_ms=slo_val)
+                        )
+                        if not healthy:
+                            fail_reason = (
+                                fix_res.get("failure_reason")
+                                or f"Verification failed: {errors_after} errors, p95 {p95_after}ms"
+                            )
+                            audit.record_audit_event(
+                                "verified",
+                                incident_id=inc_id,
+                                actor="system:verification",
+                                details={
+                                    "action": chosen_action,
+                                    "recovered": False,
+                                    "regressed": bool(fix_res.get("regressed")),
+                                    "verified_twice": False,
+                                    "reason": fail_reason,
+                                    "duration_s": measured_dur,
+                                    "before": before_m,
+                                    "after": after_m,
+                                },
+                            )
+                            execute_rollback(
+                                inc_id,
+                                actor="system:auto_rollback",
+                                reason=fail_reason,
+                            )
+                            inc_data["state"] = "ROLLED_BACK"
+                            inc_data["status"] = "failed" if fix_res.get("regressed") else "rolled_back"
+                            inc_data["failure_reason"] = fail_reason
+                            fix_res["recovered"] = False
+                            fix_res["auto_rolled_back"] = True
+                            fix_res["failure_reason"] = fail_reason
+                            inc_data["fix_result"] = fix_res
+                        elif recovered:
+                            proof = impact.compute_incident_proof(d, use_memory=True)
+                            fix_res.update(proof)
+                            fix_res.setdefault("verified_twice", True)
+                            audit.record_audit_event(
+                                "verified",
+                                incident_id=inc_id,
+                                actor="system:verification",
+                                details={
+                                    "action": chosen_action,
+                                    "recovered": True,
+                                    "verified_twice": bool(fix_res.get("verified_twice", True)),
+                                    "duration_s": measured_dur,
+                                    "before": before_m,
+                                    "after": after_m,
+                                    "wrong_attempts_avoided": proof["wrong_attempts_avoided"],
+                                    "skipped_failed_actions": proof["skipped_failed_actions"],
+                                },
+                            )
+                            inc_data["state"] = "VERIFIED"
+                            inc_data["status"] = "VERIFIED"
+                            inc_data["resolved_at"] = time.time()
+                            inc_data["fix_result"] = fix_res
         except Exception as e:
             print(f"[ingest] diagnose failed: {e}")
 
@@ -750,16 +839,17 @@ def reset():
 @app.post("/api/diagnose")
 def diagnose(use_memory: bool = True, source: Optional[str] = None, force_offline: bool = False):
     ext_source = source
-    inc_id = None
+    open_inc_id = None
     svc = "checkout"
     with watcher_lock:
         open_incs = [i for i in INCIDENTS if i.get("status") in ["detected", "codefix_proposed"]]
         if open_incs:
-            inc_id = open_incs[-1].get("id")
+            open_inc_id = open_incs[-1].get("id")
             svc = open_incs[-1].get("service", "checkout")
             if not ext_source and open_incs[-1].get("source") not in ["auto_detected", "watcher", None]:
                 ext_source = open_incs[-1].get("source")
 
+    inc_id = open_inc_id or f"inc-{uuid.uuid4().hex[:6]}"
     ev, d = dg.diagnose(
         use_memory,
         external_source=ext_source,
@@ -780,47 +870,63 @@ def diagnose(use_memory: bool = True, source: Optional[str] = None, force_offlin
         source=ext_source,
         root_cause=d.get("root_cause"),
     )
+    if d.get("validator_overrode") and pol.get("decision") == "AUTO_APPLY":
+        pol = dict(pol)
+        pol["decision"] = "NEEDS_APPROVAL"
+        pol["reasons"] = list(pol.get("reasons") or []) + ["Validator overrode the model; human approval required."]
     d["policy_decision"] = pol
 
-    # Find open incident to associate
-    inc_id = None
+    appr = approvals.issue_approval(inc_id, d.get("action", "unknown"), evidence=ev)
+    d["approval_id"] = appr["approval_id"]
+    d["incident_id"] = inc_id
+
+    # Associate with open incident if one exists
+    associated_open = False
     with watcher_lock:
         open_incs = [i for i in INCIDENTS if i.get("status") in ["detected", "codefix_proposed"]]
         if open_incs:
-            inc_id = open_incs[-1].get("id")
+            associated_open = True
             open_incs[-1]["diagnosis"] = d
             open_incs[-1]["evidence"] = ev
             open_incs[-1]["policy_decision"] = pol
+            open_incs[-1]["approval_id"] = appr["approval_id"]
 
-    if inc_id:
-        audit.record_audit_event("diagnosed", incident_id=inc_id, actor="agent:diagnose", details={"action": d.get("action"), "root_cause": d.get("root_cause")})
-        audit.record_audit_event("policy_decision", incident_id=inc_id, actor="policy:engine", details=pol)
-        if pol.get("decision") == "NEEDS_APPROVAL":
-            with watcher_lock:
-                for i in INCIDENTS:
-                    if i.get("id") == inc_id:
-                        if not i.get("notified"):
-                            i["notified"] = True
-                            telegram_bot.notify_needs_approval(i)
-                        break
+    audit.record_audit_event("diagnosed", incident_id=inc_id, actor="agent:diagnose", details={"action": d.get("action"), "root_cause": d.get("root_cause"), "approval_id": appr["approval_id"]})
+    audit.record_audit_event("policy_decision", incident_id=inc_id, actor="policy:engine", details=pol)
+    if associated_open and pol.get("decision") == "NEEDS_APPROVAL":
+        with watcher_lock:
+            for i in INCIDENTS:
+                if i.get("id") == open_inc_id:
+                    if not i.get("notified"):
+                        i["notified"] = True
+                        telegram_bot.notify_needs_approval(i)
+                    break
 
-    return {"evidence": ev, "diagnosis": d, "use_memory": use_memory, "policy": pol}
+    return {
+        "evidence": ev,
+        "diagnosis": d,
+        "use_memory": use_memory,
+        "policy": pol,
+        "approval_id": appr["approval_id"],
+        "incident_id": inc_id,
+    }
 
 
 @app.post("/api/diagnose/both")
 def diagnose_both(source: Optional[str] = None, force_offline: bool = False):
     """Run Memory OFF and Memory ON diagnoses in parallel."""
     ext_source = source
-    inc_id = None
+    open_inc_id = None
     svc = "checkout"
     with watcher_lock:
         open_incs = [i for i in INCIDENTS if i.get("status") in ["detected", "codefix_proposed"]]
         if open_incs:
-            inc_id = open_incs[-1].get("id")
+            open_inc_id = open_incs[-1].get("id")
             svc = open_incs[-1].get("service", "checkout")
             if not ext_source and open_incs[-1].get("source") not in ["auto_detected", "watcher", None]:
                 ext_source = open_incs[-1].get("source")
 
+    inc_id = open_inc_id or f"inc-{uuid.uuid4().hex[:6]}"
     both = dg.diagnose_both(
         external_source=ext_source,
         service=svc,
@@ -842,6 +948,10 @@ def diagnose_both(source: Optional[str] = None, force_offline: bool = False):
         source=ext_source,
         root_cause=d_off.get("root_cause"),
     )
+    if d_off.get("validator_overrode") and pol_off.get("decision") == "AUTO_APPLY":
+        pol_off = dict(pol_off)
+        pol_off["decision"] = "NEEDS_APPROVAL"
+        pol_off["reasons"] = list(pol_off.get("reasons") or []) + ["Validator overrode the model; human approval required."]
     d_off["policy_decision"] = pol_off
 
     mem_matches = memory.recall(ev)
@@ -853,22 +963,49 @@ def diagnose_both(source: Optional[str] = None, force_offline: bool = False):
         source=ext_source,
         root_cause=d_on.get("root_cause"),
     )
+    if d_on.get("validator_overrode") and pol_on.get("decision") == "AUTO_APPLY":
+        pol_on = dict(pol_on)
+        pol_on["decision"] = "NEEDS_APPROVAL"
+        pol_on["reasons"] = list(pol_on.get("reasons") or []) + ["Validator overrode the model; human approval required."]
     d_on["policy_decision"] = pol_on
 
-    if inc_id:
+    appr_off = approvals.issue_approval(inc_id, d_off.get("action", "unknown"), evidence=ev)
+    appr_on = approvals.issue_approval(inc_id, d_on.get("action", "unknown"), evidence=ev)
+    d_off["approval_id"] = appr_off["approval_id"]
+    d_off["incident_id"] = inc_id
+    d_on["approval_id"] = appr_on["approval_id"]
+    d_on["incident_id"] = inc_id
+
+    if open_inc_id:
         with watcher_lock:
-            open_incs = [i for i in INCIDENTS if i.get("id") == inc_id]
+            open_incs = [i for i in INCIDENTS if i.get("id") == open_inc_id]
             if open_incs:
                 open_incs[-1]["diagnosis"] = d_on
                 open_incs[-1]["evidence"] = ev
                 open_incs[-1]["policy_decision"] = pol_on
-        audit.record_audit_event("diagnosed", incident_id=inc_id, actor="agent:diagnose", details={"action": d_on.get("action"), "root_cause": d_on.get("root_cause")})
-        audit.record_audit_event("policy_decision", incident_id=inc_id, actor="policy:engine", details=pol_on)
+                open_incs[-1]["approval_id"] = appr_on["approval_id"]
+    audit.record_audit_event("diagnosed", incident_id=inc_id, actor="agent:diagnose", details={"action": d_on.get("action"), "root_cause": d_on.get("root_cause"), "approval_id": appr_on["approval_id"]})
+    audit.record_audit_event("policy_decision", incident_id=inc_id, actor="policy:engine", details=pol_on)
 
     return {
         "evidence": ev,
-        "off": {"evidence": ev, "diagnosis": d_off, "use_memory": False, "policy": pol_off},
-        "on": {"evidence": ev, "diagnosis": d_on, "use_memory": True, "policy": pol_on},
+        "incident_id": inc_id,
+        "off": {
+            "evidence": ev,
+            "diagnosis": d_off,
+            "use_memory": False,
+            "policy": pol_off,
+            "approval_id": appr_off["approval_id"],
+            "incident_id": inc_id,
+        },
+        "on": {
+            "evidence": ev,
+            "diagnosis": d_on,
+            "use_memory": True,
+            "policy": pol_on,
+            "approval_id": appr_on["approval_id"],
+            "incident_id": inc_id,
+        },
     }
 
 
@@ -999,12 +1136,19 @@ def apply_infra_fix(
         res["after"] = {"p95_ms": p95_after, "errors": errors_after}
 
         slo_val = 200 if getattr(core, "FAST_MODE", False) else policy.get_slo_p95_ms()
-        healthy = policy.is_service_healthy(after_m, before_m, slo_p95_ms=slo_val)
+        healthy = (
+            not res.get("regressed")
+            and policy.is_service_healthy(after_m, before_m, slo_p95_ms=slo_val)
+        )
         if not healthy:
+            fail_reason = (
+                res.get("failure_reason")
+                or f"Verification failed: {errors_after} errors, p95 {p95_after}ms"
+            )
             execute_rollback(
                 inc_id,
                 actor="system:auto_rollback",
-                reason=f"Verification failed: {errors_after} errors, p95 {p95_after}ms",
+                reason=fail_reason,
             )
             audit.record_audit_event(
                 "verified",
@@ -1013,6 +1157,9 @@ def apply_infra_fix(
                 details={
                     "action": action,
                     "recovered": False,
+                    "regressed": bool(res.get("regressed")),
+                    "verified_twice": False,
+                    "reason": fail_reason,
                     "duration_s": measured_dur,
                     "before": res["before"],
                     "after": res["after"],
@@ -1020,12 +1167,16 @@ def apply_infra_fix(
             )
             if target_inc:
                 target_inc["state"] = "ROLLED_BACK"
-                target_inc["status"] = "rolled_back"
+                target_inc["status"] = "failed" if res.get("regressed") else "rolled_back"
+                target_inc["failure_reason"] = fail_reason
+                target_inc["fix_result"] = res
             res["recovered"] = False
             res["auto_rolled_back"] = True
+            res["failure_reason"] = fail_reason
         elif recovered:
             proof = impact.compute_incident_proof(diag, use_memory=use_mem)
             res.update(proof)
+            res.setdefault("verified_twice", True)
             audit.record_audit_event(
                 "verified",
                 incident_id=inc_id,
@@ -1033,6 +1184,7 @@ def apply_infra_fix(
                 details={
                     "action": action,
                     "recovered": True,
+                    "verified_twice": bool(res.get("verified_twice", True)),
                     "duration_s": measured_dur,
                     "before": res["before"],
                     "after": res["after"],
@@ -1135,11 +1287,14 @@ def apply_code_fix(proposal: dict, actor: str = "human:operator") -> dict:
             audit.record_audit_event("verified", incident_id=inc_id, actor="system:verification", details=res)
 
             if not recovered:
-                execute_rollback(inc_id, actor="system:auto_rollback", reason="Codefix verification failed")
+                fail_reason = res.get("failure_reason") or "Codefix verification failed"
+                execute_rollback(inc_id, actor="system:auto_rollback", reason=fail_reason)
                 if target_inc:
                     target_inc["state"] = "ROLLED_BACK"
-                    target_inc["status"] = "rolled_back"
+                    target_inc["status"] = "failed" if res.get("regressed") else "rolled_back"
+                    target_inc["failure_reason"] = fail_reason
                 res["auto_rolled_back"] = True
+                res["failure_reason"] = fail_reason
             else:
                 now = time.time()
                 if target_inc:
@@ -1180,30 +1335,102 @@ def apply_code_fix(proposal: dict, actor: str = "human:operator") -> dict:
 
 def execute_approve_by_id(inc_id: str, actor: str = "human:operator") -> dict:
     inc = get_incident_by_id(inc_id)
+    if inc and inc.get("state", "OPEN") != "OPEN":
+        current_state = inc.get("state", "OPEN")
+        return {
+            "ok": False,
+            "status": "already_handled",
+            "message": f"Already handled: {current_state}",
+            "state": current_state,
+            "recovered": current_state == "VERIFIED",
+            "incident_id": inc_id,
+        }
     if inc and (inc.get("type") == "codefix" or inc.get("codefix_proposal")):
         prop = inc.get("codefix_proposal") or CURRENT_CODEFIX.get("proposal")
         if prop:
+            appr_id = prop.get("approval_id") or inc.get("approval_id")
+            if not appr_id and inc.get("state", "OPEN") == "OPEN":
+                appr_id = approvals.issue_approval(inc_id, "codefix", evidence=prop).get("approval_id")
+                prop["approval_id"] = appr_id
+            if appr_id:
+                ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action="codefix", incident_id=inc_id)
+                if not ok_appr:
+                    audit.record_audit_event("fix_rejected", incident_id=inc_id, actor=actor, details={"action": "codefix", "approval_id": appr_id, "reason": reason_appr})
+                    return {"ok": False, "status": "rejected", "reason": reason_appr, "incident_id": inc_id}
             return apply_code_fix(prop, actor=actor)
     elif CURRENT_CODEFIX.get("proposal") and CURRENT_CODEFIX["proposal"].get("incident_id") == inc_id:
-        return apply_code_fix(CURRENT_CODEFIX["proposal"], actor=actor)
+        prop = CURRENT_CODEFIX["proposal"]
+        appr_id = prop.get("approval_id")
+        if not appr_id and (not inc or inc.get("state", "OPEN") == "OPEN"):
+            appr_id = approvals.issue_approval(inc_id, "codefix", evidence=prop).get("approval_id")
+            prop["approval_id"] = appr_id
+        if appr_id:
+            ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action="codefix", incident_id=inc_id)
+            if not ok_appr:
+                audit.record_audit_event("fix_rejected", incident_id=inc_id, actor=actor, details={"action": "codefix", "approval_id": appr_id, "reason": reason_appr})
+                return {"ok": False, "status": "rejected", "reason": reason_appr, "incident_id": inc_id}
+        return apply_code_fix(prop, actor=actor)
 
     diag = (inc.get("diagnosis") if inc else {}) or {}
     ev = (inc.get("evidence") if inc else {}) or {}
     action = diag.get("action", "scale_pool")
+    if action not in core.ALLOWED_ACTIONS:
+        audit.record_audit_event("fix_rejected", incident_id=inc_id, actor=actor, details={"action": action, "reason": "Action not in ALLOWED_ACTIONS whitelist"})
+        return {"ok": False, "status": "rejected", "reason": f"Disallowed action '{action}'", "incident_id": inc_id}
+
+    appr_id = (inc.get("approval_id") if inc else None) or diag.get("approval_id")
+    if not appr_id and inc and inc.get("state", "OPEN") == "OPEN":
+        appr_id = approvals.issue_approval(inc_id, action, evidence=ev).get("approval_id")
+        inc["approval_id"] = appr_id
+    if appr_id:
+        ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action=action, incident_id=inc_id)
+        if not ok_appr:
+            audit.record_audit_event("fix_rejected", incident_id=inc_id, actor=actor, details={"action": action, "approval_id": appr_id, "reason": reason_appr})
+            return {"ok": False, "status": "rejected", "reason": reason_appr, "incident_id": inc_id}
+
     return apply_infra_fix(action, diag, ev, use_mem=True, actor=actor, inc_id=inc_id)
 
 
 @app.post("/api/fix")
 def fix(body: dict = Body(...)):
-    action = body["action"]
+    action = body.get("action")
     diag = body.get("diagnosis", {})
     ev = body.get("evidence", {})
     use_mem = body.get("use_memory", True)
     actor = body.get("actor", "human:operator")
     inc_id = body.get("incident_id")
+    approval_id = body.get("approval_id")
 
+    # 1. Validate action against ALLOWED_ACTIONS whitelist BEFORE anything else
+    if not isinstance(action, str) or action not in core.ALLOWED_ACTIONS:
+        audit.record_audit_event(
+            "fix_rejected",
+            incident_id=inc_id,
+            actor=actor,
+            details={"action": action, "approval_id": approval_id, "reason": f"Unknown or disallowed action '{action}'"},
+        )
+        raise HTTPException(400, f"Unknown or disallowed action: {action}")
+
+    # 2. Require and atomically consume a valid, unexpired, unused, matching approval_id
+    ok_appr, reason_appr, rec = approvals.consume_approval(
+        approval_id,
+        action=action,
+        incident_id=inc_id,
+    )
+    if not ok_appr:
+        audit.record_audit_event(
+            "fix_rejected",
+            incident_id=inc_id or (rec or {}).get("incident_id"),
+            actor=actor,
+            details={"action": action, "approval_id": approval_id, "reason": reason_appr},
+        )
+        raise HTTPException(403, f"Fix rejected: {reason_appr}")
+
+    resolved_inc_id = inc_id or (rec or {}).get("incident_id")
     try:
-        return apply_infra_fix(action, diag, ev, use_mem=use_mem, actor=actor, inc_id=inc_id)
+        return apply_infra_fix(action, diag, ev, use_mem=use_mem, actor=actor, inc_id=resolved_inc_id)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(502, f"Fix failed: {e}")
 
@@ -1260,8 +1487,8 @@ def reset_demo_data():
         except Exception:
             pass
 
-    # 4b. Clear approval queue and research cache
-    for fname in ("approval_queue.json", "research_cache.json"):
+    # 4b. Clear approval queue, issued approvals, and research cache
+    for fname in ("approval_queue.json", "approvals.json", "research_cache.json"):
         fpath = os.path.join(data_dir, fname)
         if os.path.exists(fpath):
             try:
@@ -1314,23 +1541,27 @@ def get_benchmark():
 @app.post("/api/benchmark/run")
 def start_benchmark(body: dict = Body(default={})):
     rounds = body.get("rounds", 3)
+    seeds = body.get("seeds")
     seed = body.get("seed", 42)
+    if seeds is None and "seed" not in body:
+        seeds = [1, 2, 3, 4, 5]
+    total_tasks = (len(seeds) if seeds else 1) * rounds * 6 * 2
     with benchmark_lock:
         if BENCHMARK_STATUS["running"]:
             return {"status": "already_running", "benchmark": BENCHMARK_STATUS}
         BENCHMARK_STATUS.update({
             "running": True,
             "completed": 0,
-            "total": rounds * 6 * 2,
+            "total": total_tasks,
             "percent": 0.0,
             "arm": None,
             "fault": None,
             "round": None,
             "error": None,
         })
-    t = threading.Thread(target=_run_benchmark_task, args=(rounds, seed), daemon=True)
+    t = threading.Thread(target=_run_benchmark_task, args=(rounds, seed, seeds), daemon=True)
     t.start()
-    return {"status": "started", "rounds": rounds, "seed": seed}
+    return {"status": "started", "rounds": rounds, "seed": seed, "seeds": seeds}
 
 
 @app.get("/api/benchmark/status")
@@ -1390,17 +1621,24 @@ def propose_codefix(body: dict = Body(default={})):
                 incident_id = target_inc.get("id")
 
     svc = target_inc.get("service", "checkout") if target_inc else "checkout"
-    proposal = codefix.propose(incident_id=incident_id, service=svc)
+    resolved_inc_id = incident_id or f"inc-{uuid.uuid4().hex[:6]}"
+    proposal = codefix.propose(incident_id=resolved_inc_id, service=svc)
     if "error" in proposal:
         raise HTTPException(400, proposal["error"])
-    if incident_id:
-        proposal["incident_id"] = incident_id
+    proposal["incident_id"] = resolved_inc_id
+
+    appr = approvals.issue_approval(
+        resolved_inc_id,
+        "codefix",
+        evidence=proposal.get("traceback_info") or proposal,
+    )
+    proposal["approval_id"] = appr["approval_id"]
 
     with codefix_lock:
         CURRENT_CODEFIX["proposal"] = proposal
         CURRENT_CODEFIX["approved"] = False
         CURRENT_CODEFIX["result"] = None
-        CURRENT_CODEFIX["incident_id"] = proposal.get("incident_id")
+        CURRENT_CODEFIX["incident_id"] = resolved_inc_id
 
     # Evaluate policy for codefix
     pol = policy.evaluate_policy(
@@ -1413,12 +1651,13 @@ def propose_codefix(body: dict = Body(default={})):
     if target_inc:
         target_inc["codefix_proposal"] = proposal
         target_inc["policy_decision"] = pol
+        target_inc["approval_id"] = appr["approval_id"]
         if not target_inc.get("notified") and pol.get("decision") == "NEEDS_APPROVAL":
             target_inc["notified"] = True
             telegram_bot.notify_needs_approval(target_inc)
     elif pol.get("decision") == "NEEDS_APPROVAL":
         telegram_bot.notify_needs_approval({
-            "id": proposal.get("incident_id") or "inc-codefix",
+            "id": resolved_inc_id,
             "service": "checkout",
             "source": "auto_detected",
             "title": proposal.get("summary") or "Automated Code Fix Proposed",
@@ -1437,8 +1676,27 @@ def approve_codefix(body: dict = Body(default={})):
         raise HTTPException(400, "No active codefix proposal to approve.")
 
     actor = body.get("actor", "human:operator")
+    approval_id = body.get("approval_id") or proposal.get("approval_id")
+    inc_id = body.get("incident_id") or proposal.get("incident_id")
+
+    ok_appr, reason_appr, rec = approvals.consume_approval(
+        approval_id,
+        action="codefix",
+        incident_id=inc_id,
+    )
+    if not ok_appr:
+        audit.record_audit_event(
+            "fix_rejected",
+            incident_id=inc_id or (rec or {}).get("incident_id"),
+            actor=actor,
+            details={"action": "codefix", "approval_id": approval_id, "reason": reason_appr},
+        )
+        raise HTTPException(403, f"Code fix rejected: {reason_appr}")
+
     try:
         return apply_code_fix(proposal, actor=actor)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(500, f"Code fix application failed: {e}")
 

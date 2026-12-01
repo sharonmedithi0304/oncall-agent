@@ -82,6 +82,8 @@ def test_api_break_and_diagnose():
         "diagnosis": diag_res["diagnosis"],
         "evidence": diag_res["evidence"],
         "use_memory": True,
+        "approval_id": diag_res["approval_id"],
+        "incident_id": diag_res["incident_id"],
     })
     assert fix_res["recovered"] is True
 

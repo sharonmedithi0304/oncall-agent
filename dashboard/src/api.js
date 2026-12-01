@@ -26,10 +26,15 @@ export const api = {
   memory: () => call('/api/memory'),
   clearMemory: () => call('/api/memory', 'DELETE'),
   benchmark: () => call('/api/benchmark'),
-  runBenchmark: (rounds = 3, seed = 42) => call('/api/benchmark/run', 'POST', { rounds, seed }),
+  runBenchmark: (rounds = 3, seeds = [1, 2, 3, 4, 5]) => call('/api/benchmark/run', 'POST', { rounds, seeds }),
   benchmarkStatus: () => call('/api/benchmark/status'),
   codefixPropose: (incidentId) => call('/api/codefix/propose', 'POST', { incident_id: incidentId }),
-  codefixApprove: (proposal) => call('/api/codefix/approve', 'POST', { proposal }),
+  codefixApprove: (proposal, approvalId, incidentId) =>
+    call('/api/codefix/approve', 'POST', {
+      proposal,
+      approval_id: approvalId || proposal?.approval_id,
+      incident_id: incidentId || proposal?.incident_id,
+    }),
   codefixStatus: () => call('/api/codefix/status'),
   injectBug: (name) => call(`/api/bug/inject?name=${encodeURIComponent(name)}`, 'POST'),
   restoreBug: () => call('/api/bug/restore', 'POST'),

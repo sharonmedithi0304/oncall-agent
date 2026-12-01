@@ -304,7 +304,14 @@ export default function App() {
   const approve = (which) =>
     run('fix-' + which, async () => {
       const d = diag[which]
-      const r = await api.fix({ action: d.diagnosis.action, diagnosis: d.diagnosis, evidence: d.evidence, use_memory: which === 'on' })
+      const r = await api.fix({
+        action: d.diagnosis.action,
+        diagnosis: d.diagnosis,
+        evidence: d.evidence,
+        use_memory: which === 'on',
+        approval_id: d.approval_id || d.diagnosis?.approval_id,
+        incident_id: d.incident_id || d.diagnosis?.incident_id || detectedIncident?.id,
+      })
       setFixes((f) => ({ ...f, [which]: r }))
       refreshMemory()
       refreshIncidents()
@@ -313,7 +320,12 @@ export default function App() {
     if (!codefixProposal) return
     setCodefixApplying(true)
     try {
-      const res = await api.codefixApprove(codefixProposal)
+      const activeProposal = currentIncident?.codefix_proposal || codefixProposal
+      const res = await api.codefixApprove(
+        activeProposal,
+        activeProposal?.approval_id || currentIncident?.approval_id,
+        activeProposal?.incident_id || currentIncident?.id
+      )
       setCodefixResult(res)
       refreshMemory()
       refreshIncidents()
@@ -364,7 +376,16 @@ export default function App() {
       return
     }
     if (inc.diagnosis && inc.evidence) {
-      setDiag((d) => ({ ...d, on: { diagnosis: inc.diagnosis, evidence: inc.evidence, use_memory: true } }))
+      setDiag((d) => ({
+        ...d,
+        on: {
+          diagnosis: inc.diagnosis,
+          evidence: inc.evidence,
+          use_memory: true,
+          approval_id: inc.approval_id || inc.diagnosis?.approval_id,
+          incident_id: inc.id,
+        },
+      }))
     } else {
       diagnose(true)
     }
@@ -547,9 +568,17 @@ export default function App() {
                           svc: {detectedIncident.service || 'checkout'}
                         </span>
                         {isVerified ? (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-semibold border bg-emerald-400/10 border-emerald-400/30 text-emerald-300">
-                            Status: VERIFIED
-                          </span>
+                          <>
+                            <span className="text-xs px-2 py-0.5 rounded-full font-semibold border bg-emerald-400/10 border-emerald-400/30 text-emerald-300">
+                              Status: VERIFIED
+                            </span>
+                            {(detectedIncident.fix_result?.verified_twice !== false &&
+                              detectedIncident.codefix_result?.verified_twice !== false) && (
+                              <span className="text-xs px-2 py-0.5 rounded-full font-semibold border bg-cyan-400/10 border-cyan-400/30 text-cyan-200">
+                                Verified twice
+                              </span>
+                            )}
+                          </>
                         ) : detectedIncident.policy_decision ? (
                           <span
                             className={`text-xs px-2 py-0.5 rounded-full font-semibold border ${
