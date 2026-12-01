@@ -1,6 +1,25 @@
 # OnCall AI: Autonomous On-Call Engineer
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-oncall--agent--1.onrender.com-06b6d4?style=flat-square)](https://oncall-agent-1.onrender.com)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square)](requirements.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square)](agent/api.py)
+[![React](https://img.shields.io/badge/React-Dashboard-61DAFB?style=flat-square)](dashboard/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square)](Dockerfile)
+
 OnCall AI is an autonomous incident-response and self-healing SRE agent that watches a live checkout service, ingests multi-source alerts (Datadog, Sentry, Prometheus, CloudWatch, OTLP), diagnoses root causes using Gemini or offline heuristics plus Olostep web research and past-incident memory, gates changes through a risk-tiered policy engine and human approval (Dashboard, Telegram, or propose-only MCP), verifies recovery under live traffic bursts with automatic rollback, and records every step in a SHA-256 hash-chained audit trail.
+
+## Try It Live
+
+- **Live demo**: https://oncall-agent-1.onrender.com *(free Render instance — first load can take about 50 seconds to wake up)*
+- **3-step judge walkthrough**:
+  1. Pick **Pool Exhaustion** and click **Break service**.
+  2. Click **Diagnose** under **Memory ON**, then **Approve & apply fix**.
+  3. Open the **Benchmark** tab for the measured results.
+- **Demo memory**: The live demo runs in `DEMO_MODE` with seeded history (`seed/memory_seed.json`). Click **Reset to untrained** in the sidebar to clear memory and watch the agent learn from scratch.
+
+## Honest Scope
+
+The target application is a simulated FastAPI checkout service (`demo_app/`) with 6 injected fault types and 3 real code bugs (`demo_app/checkout_logic.py`); the detection, diagnosis, policy gating, approval workflow, traffic-burst verification, automatic rollback, and SHA-256 hash-chained audit mechanisms are real.
 
 ## Quick Start in 3 Commands (Docker)
 
