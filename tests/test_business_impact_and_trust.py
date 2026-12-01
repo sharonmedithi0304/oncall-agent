@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 import pytest
 from fastapi.testclient import TestClient
@@ -323,3 +324,97 @@ def test_calculator_reads_real_benchmark_results_json():
         f"Based on our benchmark: {raw['rounds']} rounds, seed {raw['seed']}, "
         "memory the only difference. Your results will vary."
     )
+
+
+def test_business_impact_view_modest_example_defaults():
+    view_path = os.path.join(ROOT_DIR, "dashboard", "src", "components", "BusinessImpactView.jsx")
+    with open(view_path, "r", encoding="utf-8") as f:
+        src = f.read()
+
+    assert "incidentsPerMonth: 8" in src
+    assert "avgMinutesToResolve: 40" in src
+    assert "downtimeCostPerMinute: 100" in src
+    assert "currency: 'USD'" in src
+    assert "oncallEngineers: 3" in src
+    assert "Example inputs, replace with yours" in src
+    assert "Estimate extrapolated from simulated benchmark runs, not a guarantee." in src
+
+
+def test_readme_and_docs_benchmark_percentages_match_results_json():
+    results_path = os.path.join(ROOT_DIR, "benchmark", "results.json")
+    with open(results_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    summary = data["summary"]
+    off = summary["memory_off"]
+    on = summary["memory_on"]
+
+    off_ft = off["first_try_success_rate"] * 100.0
+    on_ft = on["first_try_success_rate"] * 100.0
+    wrong_cut = round(((off["avg_wrong_attempts"] - on["avg_wrong_attempts"]) / off["avg_wrong_attempts"]) * 100)
+    time_cut = round(((off["avg_seconds_to_recovery"] - on["avg_seconds_to_recovery"]) / off["avg_seconds_to_recovery"]) * 100)
+
+    allowed_pcts = {
+        f"{off_ft:.1f}%",
+        f"{round(off_ft)}%",
+        f"{on_ft:.1f}%",
+        f"{round(on_ft)}%",
+        f"{wrong_cut}%",
+        f"{time_cut}%",
+    }
+    for pr in data.get("per_round", []):
+        for arm in ("memory_off", "memory_on"):
+            val = pr[arm]["first_try_success_rate"] * 100.0
+            allowed_pcts.add(f"{round(val)}%")
+            allowed_pcts.add(f"{val:.1f}%")
+
+    doc_paths = [os.path.join(ROOT_DIR, "README.md")]
+    docs_dir = os.path.join(ROOT_DIR, "docs")
+    if os.path.isdir(docs_dir):
+        for fname in sorted(os.listdir(docs_dir)):
+            if fname.endswith(".md"):
+                doc_paths.append(os.path.join(docs_dir, fname))
+
+    benchmark_line_keywords = (
+        "first-try",
+        "wrong attempts",
+        "time to fix",
+        "time-to-fix",
+        "memory off",
+        "memory on",
+        "results.json",
+    )
+
+    for path in doc_paths:
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        # No stale 41% figure anywhere in README or docs
+        assert not re.search(r"(?:^|[^\w])[-−]?41%", content), f"Stale 41% figure found in {path}"
+
+        for line in content.splitlines():
+            lower = line.lower()
+            if any(kw in lower for kw in benchmark_line_keywords):
+                for pct in re.findall(r"\d+(?:\.\d+)?%", line):
+                    assert pct in allowed_pcts, (
+                        f"Benchmark percentage '{pct}' in {os.path.basename(path)} does not match "
+                        f"benchmark/results.json (allowed: {sorted(allowed_pcts)}). Line: {line}"
+                    )
+
+    # Verify README Results section includes required methodological statements
+    readme_text = open(os.path.join(ROOT_DIR, "README.md"), "r", encoding="utf-8").read()
+    results_match = re.search(r"## Results\s+(.*?)(?=\n## |\Z)", readme_text, flags=re.DOTALL)
+    assert results_match, "README.md missing '## Results' section"
+    results_section = results_match.group(1)
+
+    for pct in re.findall(r"\d+(?:\.\d+)?%", results_section):
+        assert pct in allowed_pcts, (
+            f"Percentage '{pct}' in README Results section does not match benchmark/results.json"
+        )
+
+    lower_res = results_section.lower()
+    assert "offline heuristic" in lower_res
+    assert "memory is the only difference" in lower_res
+    assert f"{data['rounds']} rounds" in lower_res
+    assert f"seed {data['seed']}" in lower_res or f"seed={data['seed']}" in lower_res
+    assert "simulated seconds" in lower_res

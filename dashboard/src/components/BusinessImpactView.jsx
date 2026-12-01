@@ -22,11 +22,11 @@ import {
 } from '../utils/businessImpact'
 
 const EXAMPLE_INPUTS = {
-  incidentsPerMonth: 20,
-  avgMinutesToResolve: 45,
-  downtimeCostPerMinute: 250,
+  incidentsPerMonth: 8,
+  avgMinutesToResolve: 40,
+  downtimeCostPerMinute: 100,
   currency: 'USD',
-  oncallEngineers: 4,
+  oncallEngineers: 3,
 }
 
 export default function BusinessImpactView() {
@@ -116,6 +116,8 @@ export default function BusinessImpactView() {
       `- Estimated cost saved per year: ${formatCurrency(out.costSavedPerYear, curr)}`,
       `- Wrong production actions avoided per month: ${formatNum(out.wrongActionsAvoidedPerMonth, 1)} (${formatNum(out.wrongActionsBefore, 1)} -> ${formatNum(out.wrongActionsAfter, 1)})`,
       `- On-call engineer hours freed per month: ${formatNum(out.engineerHoursSavedPerMonth, 1)} hrs (${formatNum(out.hoursSavedPerEngineer, 1)} hrs/engineer)`,
+      '',
+      'Estimate extrapolated from simulated benchmark runs, not a guarantee.',
     ].join('\n')
   }
 
@@ -408,6 +410,10 @@ export default function BusinessImpactView() {
               </div>
             </motion.div>
           </div>
+
+          <p className="text-xs text-white/55">
+            Estimate extrapolated from simulated benchmark runs, not a guarantee.
+          </p>
 
           {/* Before / After Bar Chart */}
           <div className="glass-card rounded-2xl p-6 space-y-5">

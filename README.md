@@ -33,7 +33,7 @@ Single-port production mode serves the built React dashboard at `/` and all API 
 
 ## Results
 
-Measured by the controlled A/B benchmark ([`benchmark/run.py`](benchmark/run.py), 3 rounds x 6 fault types = 18 incidents per arm, `seed=42`, stored in [`benchmark/results.json`](benchmark/results.json)):
+Measured by the controlled A/B benchmark ([`benchmark/run.py`](benchmark/run.py), **3 rounds** x 6 fault types = 18 incidents per arm, **seed 42**, stored in [`benchmark/results.json`](benchmark/results.json)). Both arms use the **same offline heuristic reasoning**, **memory is the only difference**, and all recovery times are **simulated seconds on the demo service**:
 
 | Metric | Memory OFF | Memory ON | Delta |
 |---|---|---|---|
