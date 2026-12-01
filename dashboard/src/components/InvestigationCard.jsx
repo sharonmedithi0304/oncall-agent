@@ -260,7 +260,7 @@ export default function InvestigationCard({
             ) : (
               <p className="text-[#7FA8A8]">
                 {d.research_status === 'research unavailable'
-                  ? 'Research unavailable (no OLOSTEP_API_KEY).'
+                  ? 'Research unavailable (key not set)'
                   : 'No external sources returned.'}
               </p>
             )}

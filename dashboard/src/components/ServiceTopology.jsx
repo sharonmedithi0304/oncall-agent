@@ -24,11 +24,11 @@ function inferFaultNode(st, incident, evidence) {
 }
 
 const NODES = [
-  { id: 'client', label: 'Client', x: 75, y: 74 },
-  { id: 'checkout', label: 'Checkout API', x: 235, y: 74 },
-  { id: 'db', label: 'DB pool', x: 405, y: 34 },
-  { id: 'cache', label: 'Cache', x: 405, y: 114 },
-  { id: 'payments', label: 'Payments', x: 565, y: 74 },
+  { id: 'client', label: 'Client', short: 'CLI', x: 64, y: 78 },
+  { id: 'checkout', label: 'Checkout API', short: 'API', x: 215, y: 78 },
+  { id: 'db', label: 'DB pool', short: 'DB', x: 395, y: 32 },
+  { id: 'cache', label: 'Cache', short: 'MEM', x: 395, y: 124 },
+  { id: 'payments', label: 'Payments', short: 'PAY', x: 565, y: 78 },
 ]
 
 const EDGES = [
@@ -89,11 +89,15 @@ export default function ServiceTopology({ st, incident, evidence, recoveredFlash
       </div>
 
       <div className="rounded-2xl bg-[#040D12]/65 border border-[#2DD4BF]/15 p-3">
-        <svg viewBox="0 0 640 148" className="w-full h-36">
-          {/* Edges */}
+        <svg viewBox="0 0 640 182" className="w-full h-44">
+          {/* Edges connecting node borders */}
           {EDGES.map(([a, b]) => {
             const n1 = nodeMap[a]
             const n2 = nodeMap[b]
+            const x1 = n1.x + 28
+            const y1 = n1.y
+            const x2 = n2.x - 28
+            const y2 = n2.y
             const hot = isEdgeFaulty(a, b)
             const stroke = !online
               ? 'rgba(127,168,168,0.25)'
@@ -106,10 +110,10 @@ export default function ServiceTopology({ st, incident, evidence, recoveredFlash
             return (
               <g key={`${a}-${b}`}>
                 <line
-                  x1={n1.x}
-                  y1={n1.y}
-                  x2={n2.x}
-                  y2={n2.y}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
                   stroke={stroke}
                   strokeWidth={hot ? 2.8 : 2}
                   strokeDasharray={hot ? '6 5' : undefined}
@@ -129,7 +133,7 @@ export default function ServiceTopology({ st, incident, evidence, recoveredFlash
                     <animateMotion
                       dur={hot ? '0.9s' : '2.2s'}
                       repeatCount="indefinite"
-                      path={`M ${n1.x} ${n1.y} L ${n2.x} ${n2.y}`}
+                      path={`M ${x1} ${y1} L ${x2} ${y2}`}
                     />
                   </circle>
                 )}
@@ -137,7 +141,7 @@ export default function ServiceTopology({ st, incident, evidence, recoveredFlash
             )
           })}
 
-          {/* Nodes */}
+          {/* Nodes + Labels cleanly positioned BELOW each node */}
           {NODES.map((node) => {
             const isFault = online && faultyNode === node.id && !isRecovered
             const fill = !online
@@ -160,25 +164,25 @@ export default function ServiceTopology({ st, incident, evidence, recoveredFlash
               <g key={node.id}>
                 {isFault && (
                   <rect
-                    x={node.x - 56}
-                    y={node.y - 21}
-                    width="112"
-                    height="42"
+                    x={node.x - 30}
+                    y={node.y - 20}
+                    width="60"
+                    height="40"
                     rx="14"
                     fill="none"
                     stroke="#F87171"
                     strokeWidth="2"
-                    opacity="0.65"
+                    opacity="0.7"
                   >
                     <animate attributeName="opacity" values="0.9;0.15;0.9" dur="1.1s" repeatCount="indefinite" />
                   </rect>
                 )}
                 <rect
-                  x={node.x - 52}
-                  y={node.y - 17}
-                  width="104"
-                  height="34"
-                  rx="12"
+                  x={node.x - 26}
+                  y={node.y - 16}
+                  width="52"
+                  height="32"
+                  rx="11"
                   fill={fill}
                   stroke={border}
                   strokeWidth="1.8"
@@ -186,6 +190,17 @@ export default function ServiceTopology({ st, incident, evidence, recoveredFlash
                 <text
                   x={node.x}
                   y={node.y + 4}
+                  textAnchor="middle"
+                  fill={textColor}
+                  fontSize="12"
+                  fontWeight="700"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {node.short}
+                </text>
+                <text
+                  x={node.x}
+                  y={node.y + 34}
                   textAnchor="middle"
                   fill={textColor}
                   fontSize="12"

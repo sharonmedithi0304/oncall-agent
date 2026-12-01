@@ -109,9 +109,9 @@ export default function SourcesConsulted({
           })}
         </ul>
       ) : (
-        <p className="text-xs text-white/45">
+        <p className="text-xs text-[#7FA8A8]">
           {status === 'research unavailable'
-            ? 'Research unavailable (no OLOSTEP_API_KEY configured or offline).'
+            ? 'Research unavailable (key not set)'
             : 'No external sources returned.'}
         </p>
       )}
