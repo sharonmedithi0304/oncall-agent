@@ -388,6 +388,7 @@ def ensure_traffic_started():
 
 @asynccontextmanager
 async def lifespan(app):
+    memory.ensure_demo_seeded()
     ensure_traffic_started()
     ensure_watcher_started()
     ensure_demo_reset_started()
@@ -424,6 +425,7 @@ async def demo_rate_limit_middleware(request: Request, call_next):
 
 
 # Also ensure background workers run even if lifespan is not triggered by host server
+memory.ensure_demo_seeded()
 ensure_traffic_started()
 ensure_watcher_started()
 ensure_demo_reset_started()
@@ -1104,8 +1106,10 @@ def reset_demo_data():
     """
     data_dir = os.environ.get("DATA_DIR", os.path.join(ROOT_DIR, "data"))
 
-    # 1. Clear memory
+    # 1. Clear memory (and restore seeded state when DEMO_MODE=true)
     memory.clear()
+    if is_demo_mode():
+        memory.seed_memory(force=True)
 
     # 2. Clear audit log
     audit_log = os.path.join(data_dir, "audit.log")
@@ -1153,6 +1157,20 @@ def reset_demo_data():
         CURRENT_CODEFIX["incident_id"] = None
 
     return {"status": "ok", "message": "Demo data reset successfully"}
+
+
+@app.post("/api/admin/memory/seed")
+def reset_memory_to_trained():
+    """Load seeded incident memory (used for DEMO_MODE 'Reset to trained')."""
+    entries = memory.seed_memory(force=True)
+    return {"status": "ok", "mode": "trained", "memory_count": len(entries)}
+
+
+@app.post("/api/admin/memory/empty")
+def reset_memory_to_untrained():
+    """Empty incident memory (used for DEMO_MODE 'Reset to untrained')."""
+    memory.clear()
+    return {"status": "ok", "mode": "untrained", "memory_count": 0}
 
 
 # Benchmark endpoints

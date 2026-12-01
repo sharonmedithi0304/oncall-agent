@@ -281,16 +281,33 @@ export default function App() {
     setTimeout(() => setToast(''), 4000)
   }
 
+  const handleMemoryReset = (modeLabel) => {
+    refreshMemory()
+    api.state().then(setSt).catch(() => {})
+    setToast(modeLabel === 'trained' ? 'Memory reset to trained (seeded history loaded).' : 'Memory reset to untrained (empty).')
+    setTimeout(() => setToast(''), 4000)
+  }
+
   return (
-    <div className="relative h-screen w-full overflow-hidden">
-      <div className="pointer-events-none absolute -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-cyan-500/20 blur-[120px]" />
-      <div className="pointer-events-none absolute top-1/3 -right-40 h-[32rem] w-[32rem] rounded-full bg-blue-600/20 blur-[140px]" />
-      <div className="pointer-events-none absolute -bottom-40 left-1/3 h-[26rem] w-[26rem] rounded-full bg-teal-500/15 blur-[120px]" />
+    <div className="relative flex h-[100dvh] w-full overflow-hidden gap-5 p-5">
+      <div className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+        <div className="absolute -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-cyan-500/20 blur-[120px]" />
+        <div className="absolute top-1/3 -right-40 h-[32rem] w-[32rem] rounded-full bg-blue-600/20 blur-[140px]" />
+        <div className="absolute -bottom-40 left-1/3 h-[26rem] w-[26rem] rounded-full bg-teal-500/15 blur-[120px]" />
+      </div>
 
-      <div className="relative flex h-full gap-5 p-5">
-        <Sidebar tab={tab} setTab={setTab} online={st.online} mode={st.mode} demoMode={Boolean(st.demo_mode)} onResetDemoData={handleResetDemoData} />
+      <Sidebar
+        tab={tab}
+        setTab={setTab}
+        online={st.online}
+        mode={st.mode}
+        demoMode={Boolean(st.demo_mode)}
+        onResetDemoData={handleResetDemoData}
+        onMemoryReset={handleMemoryReset}
+      />
 
-        <main className="flex-1 h-full overflow-y-auto pr-1 pb-10">
+      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto pr-2">
+        <div className="pb-10">
           {tab === 'audit_policy' ? (
             <AuditPolicyView />
           ) : tab === 'memory' ? (
@@ -298,7 +315,7 @@ export default function App() {
           ) : tab === 'benchmark' ? (
             <BenchmarkView />
           ) : (
-            <div className="space-y-6 pb-10">
+            <div className="space-y-6">
               <div className="flex items-end justify-between flex-wrap gap-4">
                 <div>
                   <h1 className="text-3xl font-bold">Incident Command</h1>
@@ -595,8 +612,8 @@ export default function App() {
               </div>
             </div>
           )}
-        </main>
-      </div>
+        </div>
+      </main>
 
       <AnimatePresence>
         {toast && (

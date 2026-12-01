@@ -112,31 +112,35 @@ def checkout(item: str = "book", qty: int = 4):
     # Fault 5: downstream_timeout - payment provider call sleeps then raises
     if FAULTS["downstream_timeout"]:
         time.sleep(0.05 if FAST_MODE else 3)
-        with lock:
-            ERR.append(time.time())
-        log("ERROR", "payment-gateway timeout", downstream="payment-gateway", timeout_s=3)
-        raise HTTPException(504, "payment-gateway timeout")
+        if FAULTS["downstream_timeout"]:
+            with lock:
+                ERR.append(time.time())
+            log("ERROR", "payment-gateway timeout", downstream="payment-gateway", timeout_s=3)
+            raise HTTPException(504, "payment-gateway timeout")
 
     # Fault 2: slow_query - sleep 0.8-1.5s (or 0.25s in fast mode), no errors
     if FAULTS["slow_query"]:
         delay = 0.25 if FAST_MODE else random.uniform(0.8, 1.5)
         time.sleep(delay)
-        log("WARN", "slow query on orders: sequential scan without index", query="SELECT * FROM orders WHERE item = :i", duration_s=round(delay, 3))
+        if FAULTS["slow_query"]:
+            log("WARN", "slow query on orders: sequential scan without index", query="SELECT * FROM orders WHERE item = :i", duration_s=round(delay, 3))
 
     # Fault 6: cache_disabled - cache flag is off so every request hits DB (latency up, no errors)
     if FAULTS["cache_disabled"]:
         delay = 0.25 if FAST_MODE else random.uniform(0.6, 0.8)
         time.sleep(delay)
-        log("WARN", "cache disabled: cache miss query fallback to db", cache_enabled=False, duration_s=round(delay, 3))
+        if FAULTS["cache_disabled"]:
+            log("WARN", "cache disabled: cache miss query fallback to db", cache_enabled=False, duration_s=round(delay, 3))
 
     # Fault 4: memory_leak - global list grows on each request, latency creeps up as memory_mb rises
     if FAULTS["memory_leak"]:
         LEAK_BUFFER.extend([b"x" * 1024] * 15)
         mem_mb = get_memory_mb()
         if mem_mb >= 850.0:  # 85% of 1000MB limit
-            log("WARN", "memory 85% of limit", memory_mb=mem_mb, limit_mb=1000)
             creep_delay = 0.25 if FAST_MODE else min(0.6 + (mem_mb - 850.0) * 0.005, 1.8)
             time.sleep(creep_delay)
+            if FAULTS["memory_leak"]:
+                log("WARN", "memory 85% of limit", memory_mb=mem_mb, limit_mb=1000)
 
     # Fault 1: pool_exhaustion (connections held too long)
     try:

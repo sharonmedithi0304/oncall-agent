@@ -143,7 +143,9 @@ def heuristic(ev, past, tried=None, external_source=None):
 
     if recalled_action:
         action = recalled_action
-        why = f"Recalled {len(past)} similar incident(s): '{action}' worked before, so it goes first."
+        has_seeded = any(m.get("source") == "seeded" for m in past)
+        seeded_note = " (seeded history)" if has_seeded else ""
+        why = f"Recalled {len(past)} similar incident(s){seeded_note}: '{action}' worked before, so it goes first."
     else:
         action = next((a for a in order if a not in to_exclude), order[0])
         if to_exclude:
@@ -225,6 +227,7 @@ def diagnose(
         d = heuristic(ev, past, tried=tried_actions, external_source=external_source)
     d["memories_recalled"] = len(past)
     d["past"] = past[-3:]
+    d["has_seeded_history"] = any(m.get("source") == "seeded" for m in past)
 
     # Attach Olostep research sources (never fails diagnosis if missing/unavailable)
     try:

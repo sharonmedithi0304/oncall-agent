@@ -1,6 +1,13 @@
-import json, os
+import json, os, sys
 from collections import Counter
 import core
+
+
+def _is_fast_mode() -> bool:
+    return bool(
+        getattr(core, "FAST_MODE", False)
+        or getattr(sys.modules.get("agent.core"), "FAST_MODE", False)
+    )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_LOG_PATH = os.path.join(BASE_DIR, "app.log")
@@ -72,7 +79,7 @@ def collect(path=None):
     deploy_events = [r for r in rows if r.get("msg") == "deploy complete"]
     version_changed = (current_version != initial_version) or any(r.get("version") == "v3.8.3" for r in deploy_events)
 
-    lat_threshold = 120 if getattr(core, "FAST_MODE", False) else 400
+    lat_threshold = 120 if _is_fast_mode() else 400
 
     change_markers = [
         "config changed",

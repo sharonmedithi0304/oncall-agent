@@ -5,7 +5,7 @@
 html, body, #root { height: 100%; margin: 0; }
 
 body {
-  @apply bg-[#050a16] text-white antialiased font-sans;
+  @apply bg-[#050a16] text-white antialiased font-sans overflow-hidden;
 }
 
 .glass-card {

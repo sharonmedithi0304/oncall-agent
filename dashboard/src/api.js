@@ -35,5 +35,7 @@ export const api = {
   services: () => call('/api/services'),
   rollback: (incidentId) => call('/api/rollback', 'POST', { incident_id: incidentId }),
   resetDemoData: () => call('/api/admin/reset-demo-data', 'POST'),
+  resetTrainedMemory: () => call('/api/admin/memory/seed', 'POST'),
+  resetUntrainedMemory: () => call('/api/admin/memory/empty', 'POST'),
   integrations: () => call('/api/integrations'),
 }

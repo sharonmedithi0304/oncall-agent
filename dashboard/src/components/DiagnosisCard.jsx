@@ -28,12 +28,15 @@ export default function DiagnosisCard({
   const accent = memoryOn ? 'from-cyan-400 to-blue-500' : 'from-slate-400 to-slate-600'
   const d = data?.diagnosis
   const pol = d?.policy_decision || data?.policy
+  const hasSeededHistory = Boolean(
+    d && (d.has_seeded_history || (Array.isArray(d.past) && d.past.some((m) => m.source === 'seeded')))
+  )
 
   return (
-    <motion.div whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }} className="glass-card rounded-2xl p-6 flex flex-col">
-      <div className="flex items-center justify-between mb-4">
+    <motion.div whileHover={{ y: -4 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }} className="glass-card rounded-2xl p-6 flex flex-col min-w-0">
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
         <div className="flex items-center gap-3">
-          <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${accent} flex items-center justify-center`}>
+          <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${accent} flex items-center justify-center shrink-0`}>
             {memoryOn ? <Brain size={20} /> : <BrainCog size={20} />}
           </div>
           <div>
@@ -41,7 +44,16 @@ export default function DiagnosisCard({
             <p className="text-xs text-white/50">{memoryOn ? 'Recalls past incidents' : 'Fresh start every time'}</p>
           </div>
         </div>
-        {d && <span className="text-[11px] px-2 py-1 rounded-full bg-white/5 border border-white/10 text-white/60">{d.model_used}</span>}
+        {d && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {hasSeededHistory && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 font-medium">
+                seeded history
+              </span>
+            )}
+            <span className="text-[11px] px-2 py-1 rounded-full bg-white/5 border border-white/10 text-white/60">{d.model_used}</span>
+          </div>
+        )}
       </div>
 
       {!d && (
@@ -114,13 +126,27 @@ export default function DiagnosisCard({
           )}
 
           <div className={`rounded-xl p-3 border ${memoryOn ? 'bg-cyan-400/10 border-cyan-400/25' : 'bg-white/5 border-white/10'}`}>
-            <p className="text-xs uppercase tracking-wider text-white/40 mb-1 flex items-center gap-1.5"><History size={12} /> Why this plan</p>
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+              <p className="text-xs uppercase tracking-wider text-white/40 flex items-center gap-1.5"><History size={12} /> Why this plan</p>
+              {hasSeededHistory && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 font-medium">
+                  seeded history
+                </span>
+              )}
+            </div>
             <p className="text-white/85">{d.why_plan_changed}</p>
             {d.memories_recalled > 0 && d.past && (
               <ul className="mt-2 space-y-1">
                 {d.past.map((m, i) => (
-                  <li key={i} className="text-xs text-white/60">
-                    • {ACTION_LABEL[m.action] || m.action}: <span className={m.worked ? 'text-emerald-300' : 'text-rose-300'}>{m.worked ? 'worked' : 'failed'}</span>
+                  <li key={i} className="text-xs text-white/60 flex items-center gap-2 flex-wrap">
+                    <span>
+                      • {ACTION_LABEL[m.action] || m.action}: <span className={m.worked ? 'text-emerald-300' : 'text-rose-300'}>{m.worked ? 'worked' : 'failed'}</span>
+                    </span>
+                    {m.source === 'seeded' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300">
+                        seeded history
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

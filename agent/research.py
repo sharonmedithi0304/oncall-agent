@@ -101,6 +101,86 @@ def _extract_domain(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def _site_name_from_domain(domain: str) -> str:
+    """Extract the readable site name from a domain (e.g. 'node-postgres.com' -> 'node-postgres')."""
+    if not domain:
+        return ""
+    parts = [p for p in domain.split(".") if p]
+    if len(parts) >= 2:
+        # Handle multi-part TLDs like co.uk / com.au or standard single TLD
+        if len(parts) >= 3 and parts[-2] in ("co", "com", "org", "net", "io") and len(parts[-1]) == 2:
+            core = parts[-3]
+        else:
+            core = parts[-2]
+    else:
+        core = parts[0]
+    return core
+
+
+def _is_generic_or_short_title(title: str, domain: str) -> bool:
+    """Return True if title is missing, under 12 chars, or just the site name."""
+    t = (title or "").strip()
+    if len(t) < 12:
+        return True
+    if not domain:
+        return False
+
+    norm_title = re.sub(r"[^a-z0-9]+", "", t.lower())
+    site_name = _site_name_from_domain(domain)
+    domain_no_tld = domain.rsplit(".", 1)[0] if "." in domain else domain
+    candidates = {
+        re.sub(r"[^a-z0-9]+", "", domain.lower()),
+        re.sub(r"[^a-z0-9]+", "", domain_no_tld.lower()),
+        re.sub(r"[^a-z0-9]+", "", site_name.lower()),
+    }
+    return norm_title in candidates
+
+
+def _format_slug_segment(seg: str) -> str:
+    cleaned = re.sub(r"\.(html?|md|php|aspx?|jsp)$", "", seg, flags=re.IGNORECASE)
+    words = [w for w in re.split(r"[-_]+", cleaned) if w]
+    formatted = []
+    for w in words:
+        if w.isupper() and len(w) >= 2:
+            formatted.append(w)
+        else:
+            formatted.append(w.capitalize())
+    return " ".join(formatted)
+
+
+def _derive_title_from_url(url: str, domain: str) -> str:
+    """Derive a descriptive plain-text page title from the URL slug (e.g. 'Pooling | node-postgres')."""
+    parsed = urlparse(url)
+    segments = [s for s in parsed.path.split("/") if s]
+    # Drop trailing version-only or generic index segments if richer slug exists
+    while len(segments) > 1 and segments[-1].lower() in ("index.html", "index.htm", "index"):
+        segments.pop()
+
+    slug_text = ""
+    if segments:
+        last = segments[-1]
+        if last.isdigit() and len(segments) >= 2:
+            slug_text = f"{_format_slug_segment(segments[-2])} {last}".strip()
+        else:
+            slug_text = _format_slug_segment(last)
+            if not slug_text and len(segments) >= 2:
+                slug_text = _format_slug_segment(segments[-2])
+
+    if not slug_text and parsed.fragment:
+        slug_text = _format_slug_segment(parsed.fragment)
+
+    site_label = domain.rsplit(".", 1)[0] if "." in domain else domain
+    # Prefer concise brand label when domain is simple (e.g. node-postgres.com -> node-postgres)
+    if site_label.startswith(("docs.", "en.", "www.")):
+        site_label = _site_name_from_domain(domain) or site_label
+
+    if slug_text and site_label:
+        return _truncate_text(f"{slug_text} | {site_label}", TITLE_MAX_LEN)
+    if slug_text:
+        return _truncate_text(slug_text, TITLE_MAX_LEN)
+    return domain or url
+
+
 def normalize_source(src: Any) -> Optional[Dict[str, str]]:
     """
     Normalize a single source entry into {"title", "url", "snippet"}.
@@ -122,8 +202,9 @@ def normalize_source(src: Any) -> Optional[Dict[str, str]]:
 
     domain = _extract_domain(url)
     title = _one_line_snippet(src.get("title") or "", max_len=TITLE_MAX_LEN)
-    if not title:
-        title = domain or url
+    if _is_generic_or_short_title(title, domain):
+        derived = _derive_title_from_url(url, domain)
+        title = derived or title or domain or url
 
     raw_snippet = src.get("snippet")
     if raw_snippet is None:

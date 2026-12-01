@@ -45,7 +45,14 @@ export default function MemoryView({ items, onClear }) {
             <motion.div key={m.ts + '-' + i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass-card rounded-2xl p-5 flex items-center gap-4">
               {m.worked ? <CheckCircle2 className="text-emerald-400 shrink-0" /> : <XCircle className="text-rose-400 shrink-0" />}
               <div className="flex-1 min-w-0">
-                <p className="font-semibold">{ACTION_LABEL[m.action] || m.action} <span className={m.worked ? 'text-emerald-300' : 'text-rose-300'}>· {m.worked ? 'worked' : 'failed'}</span></p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-semibold">{ACTION_LABEL[m.action] || m.action} <span className={m.worked ? 'text-emerald-300' : 'text-rose-300'}>· {m.worked ? 'worked' : 'failed'}</span></p>
+                  {m.source === 'seeded' && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 font-medium">
+                      seeded history
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm text-white/55 truncate">{m.root_cause}</p>
               </div>
               <div className="text-right text-sm text-white/70 shrink-0">

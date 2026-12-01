@@ -386,3 +386,39 @@ def test_markdown_sources_cleaned_deduped_and_formatted(monkeypatch):
     assert len(cached_res["sources"]) == 3
     assert cached_res["sources"][0]["title"] == "Python AttributeError Guide"
     assert "#" not in cached_res["sources"][0]["snippet"]
+
+
+def test_generic_or_short_source_title_derived_from_url_slug():
+    raw = [
+        {
+            "title": "node-postgres",
+            "url": "https://node-postgres.com/features/pooling",
+            "snippet": "Use a connection pool instead of opening a new client per request.",
+        },
+        {
+            "title": "GitHub",
+            "url": "https://github.com/sqlalchemy/sqlalchemy/discussions/8821",
+            "snippet": "Discussion on QueuePool timeout configuration under load.",
+        },
+        {
+            "title": "Docs",
+            "url": "https://docs.python.org/3/library/exceptions.html",
+            "snippet": "Built-in exception hierarchy reference.",
+        },
+        {
+            "title": "Handling AttributeError Safely in Python",
+            "url": "https://realpython.com/python-exceptions/",
+            "snippet": "Detailed guide on exception handling.",
+        },
+    ]
+
+    cleaned = research.normalize_sources(raw, limit=4)
+    assert len(cleaned) == 4
+    assert cleaned[0]["title"] == "Pooling | node-postgres"
+    assert cleaned[1]["title"] != "GitHub"
+    assert "8821" in cleaned[1]["title"]
+    assert "github" in cleaned[1]["title"].lower()
+    assert cleaned[2]["title"] != "Docs"
+    assert "Exceptions" in cleaned[2]["title"]
+    # Already-descriptive title (>= 12 chars and not site name) is preserved
+    assert cleaned[3]["title"] == "Handling AttributeError Safely in Python"
