@@ -1,0 +1,22 @@
+services:
+  oncall-agent:
+    build: .
+    ports:
+      - "8001:8001"
+    volumes:
+      - oncall_data:/app/data
+      - oncall_audit:/app/audit
+      - oncall_reports:/app/incident_reports
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - PORT=8001
+      - DATA_DIR=/app/data
+      - DEMO_MODE=${DEMO_MODE:-false}
+    restart: unless-stopped
+
+volumes:
+  oncall_data:
+  oncall_audit:
+  oncall_reports:

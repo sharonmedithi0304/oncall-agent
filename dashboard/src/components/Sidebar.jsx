@@ -1,55 +1,105 @@
-import { LayoutDashboard, BrainCircuit, BarChart3, Siren, Wifi, WifiOff, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import {
+  Siren,
+  BrainCircuit,
+  BarChart3,
+  TrendingUp,
+  ShieldCheck,
+  Plug,
+  Wifi,
+  WifiOff,
+  RotateCcw,
+} from 'lucide-react'
+import { api } from '../api'
 
-const items = [
-  { id: 'overview', label: 'Incident Command', icon: LayoutDashboard },
-  { id: 'memory', label: 'Agent Memory', icon: BrainCircuit },
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Incidents', icon: Siren },
+  { id: 'memory', label: 'Memory', icon: BrainCircuit },
   { id: 'benchmark', label: 'Benchmark', icon: BarChart3 },
+  { id: 'business_impact', label: 'Impact', icon: TrendingUp },
+  { id: 'audit_policy', label: 'Audit', icon: ShieldCheck },
+  { id: 'integrations', label: 'Integrations', icon: Plug },
 ]
 
-export default function Sidebar({ tab, setTab, online, mode }) {
-  return (
-    <aside className="glass-card w-64 shrink-0 rounded-3xl p-5 flex flex-col h-full">
-      <div className="flex items-center gap-3 px-2 mb-8">
-        <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
-          <Siren size={20} />
-        </div>
-        <div>
-          <p className="font-bold leading-tight">OnCall AI</p>
-          <p className="text-xs text-white/50">Autonomous SRE</p>
-        </div>
-      </div>
+export default function Sidebar({ tab, setTab, online, mode, onResetDemoData }) {
+  const [resetting, setResetting] = useState(false)
 
-      <p className="text-[11px] uppercase tracking-widest text-white/40 px-2 mb-2">Workspace</p>
-      <nav className="space-y-1">
-        {items.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition ${
-              tab === id
-                ? 'bg-gradient-to-r from-cyan-500/25 to-blue-500/10 text-white border border-cyan-400/30'
-                : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
-            }`}
-          >
-            <Icon size={18} />
-            {label}
-          </button>
-        ))}
+  const handleResetDemoData = async () => {
+    if (!window.confirm('Reset all demo data (audit log, memory, incidents, ingested logs)?')) return
+    setResetting(true)
+    try {
+      await api.resetDemoData()
+      if (onResetDemoData) onResetDemoData()
+    } catch (err) {
+      alert('Failed to reset demo data: ' + err.message)
+    } finally {
+      setResetting(false)
+    }
+  }
+
+  return (
+    <aside className="glass-card w-[88px] shrink-0 py-4 px-2 flex flex-col items-center h-full min-h-0">
+      {/* Brand mark */}
+      <button
+        onClick={() => setTab('overview')}
+        title="OnCall AI — Incident Command Center"
+        className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#2DD4BF] to-[#22D3EE] text-[#040D12] flex items-center justify-center shadow-[0_0_24px_rgba(45,212,191,0.45)] mb-5 hover:brightness-110 transition"
+      >
+        <Siren size={22} strokeWidth={2.3} />
+      </button>
+
+      {/* Navigation */}
+      <nav className="flex-1 w-full flex flex-col items-center gap-2 overflow-y-auto py-1">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          const active = tab === id
+          return (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              title={label}
+              className={`group relative w-full py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition ${
+                active
+                  ? 'bg-[#2DD4BF]/15 text-[#2DD4BF] border border-[#2DD4BF]/45 shadow-[0_0_20px_rgba(45,212,191,0.22)]'
+                  : 'text-[#7FA8A8] hover:text-[#E6FFFA] hover:bg-white/[0.04] border border-transparent'
+              }`}
+            >
+              {active && (
+                <span className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#2DD4BF] shadow-[0_0_10px_#2DD4BF]" />
+              )}
+              <Icon size={20} />
+              <span className="text-xs font-medium leading-tight tracking-tight">{label}</span>
+            </button>
+          )
+        })}
       </nav>
 
-      <div className="mt-auto space-y-3">
-        <div className="glass-soft rounded-xl p-3 text-xs">
-          <div className="flex items-center gap-2">
-            {online ? <Wifi size={14} className="text-emerald-400" /> : <WifiOff size={14} className="text-rose-400" />}
-            <span className={online ? 'text-emerald-300' : 'text-rose-300'}>
-              {online ? 'Service connected' : 'Service offline'}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 mt-2 text-white/60">
-            <Sparkles size={14} className="text-cyan-300" />
-            {mode === 'gemini' ? 'Reasoning: Gemini LLM' : 'Reasoning: offline fallback'}
-          </div>
+      {/* Bottom status + reset */}
+      <div className="w-full pt-3 border-t border-[#2DD4BF]/15 flex flex-col items-center gap-2.5">
+        <div
+          title={
+            online
+              ? `Service connected · Reasoning: ${mode === 'gemini' ? 'Gemini LLM' : 'Offline heuristic'}`
+              : 'Service offline'
+          }
+          className={`w-full py-2 px-1 rounded-xl flex flex-col items-center gap-1 text-xs border ${
+            online
+              ? 'bg-[#34D399]/10 border-[#34D399]/30 text-[#34D399]'
+              : 'bg-[#F87171]/10 border-[#F87171]/30 text-[#F87171]'
+          }`}
+        >
+          {online ? <Wifi size={15} /> : <WifiOff size={15} />}
+          <span className="font-mono text-xs">{online ? 'LIVE' : 'OFF'}</span>
         </div>
+
+        <button
+          onClick={handleResetDemoData}
+          disabled={resetting}
+          title="Reset demo data (audit, memory, incidents)"
+          className="w-full py-2 px-1 rounded-xl flex flex-col items-center gap-1 text-xs text-[#F87171] bg-[#F87171]/10 hover:bg-[#F87171]/20 border border-[#F87171]/25 transition disabled:opacity-40"
+        >
+          <RotateCcw size={14} className={resetting ? 'animate-spin' : ''} />
+          <span className="text-xs font-medium">Clear</span>
+        </button>
       </div>
     </aside>
   )

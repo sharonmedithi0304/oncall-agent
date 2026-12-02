@@ -84,6 +84,7 @@ def test_signatures_differ_across_fault_types():
 
     # Verify that every fault produces a distinct signature
     unique_sigs = set(signatures.values())
+    core.reset()
     assert len(unique_sigs) == len(faults), (
         f"Expected {len(faults)} unique signatures, got {len(unique_sigs)}: {signatures}"
     )

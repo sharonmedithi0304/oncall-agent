@@ -1,7 +1,9 @@
 .venv/
+.env
 node_modules/
 dist/
 shop.db
 app.log
 memory.json
+data/
 __pycache__/

@@ -1,18 +1,35 @@
-import json, os
+import json, os, sys
 from collections import Counter
 import core
+
+
+def _is_fast_mode() -> bool:
+    return bool(
+        getattr(core, "FAST_MODE", False)
+        or getattr(sys.modules.get("agent.core"), "FAST_MODE", False)
+    )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_LOG_PATH = os.path.join(BASE_DIR, "app.log")
 
 
+def get_data_dir() -> str:
+    d = os.environ.get("DATA_DIR", os.path.join(BASE_DIR, "data"))
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def get_ingested_logs_path() -> str:
+    return os.path.join(get_data_dir(), "ingested_logs.jsonl")
+
+
 def load(path=None):
-    if path is None or path == "app.log":
-        path = DEFAULT_LOG_PATH if os.path.exists(DEFAULT_LOG_PATH) else "app.log"
+    is_default = (path is None or path == "app.log" or path == DEFAULT_LOG_PATH)
+    target_path = DEFAULT_LOG_PATH if (path is None or path == "app.log") else path
 
     rows = []
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(target_path, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line:
@@ -23,6 +40,25 @@ def load(path=None):
                     pass
     except FileNotFoundError:
         pass
+
+    # When using default log path, also incorporate records from ingested OTLP logs store
+    ingested_path = get_ingested_logs_path()
+    if is_default and os.path.exists(ingested_path):
+        try:
+            with open(ingested_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rows.append(json.loads(line))
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    # Sort merged rows chronologically by timestamp
+    rows.sort(key=lambda r: r.get("ts", 0))
     return rows
 
 
@@ -43,7 +79,7 @@ def collect(path=None):
     deploy_events = [r for r in rows if r.get("msg") == "deploy complete"]
     version_changed = (current_version != initial_version) or any(r.get("version") == "v3.8.3" for r in deploy_events)
 
-    lat_threshold = 120 if getattr(core, "FAST_MODE", False) else 400
+    lat_threshold = 120 if _is_fast_mode() else 400
 
     change_markers = [
         "config changed",
@@ -120,8 +156,17 @@ def collect(path=None):
     last_config_change = next((r for r in reversed(rows) if r.get("msg") == "config changed"), None)
     pool_size = errs[0].get("pool_size") if errs else (last_config_change.get("pool_size") if last_config_change else None)
 
+    code_err = next((r for r in reversed(errs) if r.get("traceback")), None)
+    has_code_bug = bool(code_err)
+
     return {
-        "incident_detected": incident_detected,
+        "incident_detected": incident_detected or has_code_bug,
+        "has_code_bug": has_code_bug,
+        "code_exception": code_err.get("exception") if code_err else None,
+        "code_file": code_err.get("file") if code_err else None,
+        "code_line": code_err.get("line") if code_err else None,
+        "code_function": code_err.get("function") if code_err else None,
+        "traceback": code_err.get("traceback") if code_err else None,
         "version": current_version,
         "version_changed": version_changed,
         "last_config_change": last_config_change,
