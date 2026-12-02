@@ -10,12 +10,12 @@ OnCall AI is an autonomous incident-response and self-healing SRE agent that wat
 
 ## Try It Live
 
-- **Live demo**: https://oncall-agent-1.onrender.com *(free Render instance — first load can take about 50 seconds to wake up)*
-- **3-step judge walkthrough**:
-  1. Pick **Pool Exhaustion** and click **Break service**.
-  2. Click **Diagnose** under **Memory ON**, then **Approve & apply fix**.
-  3. Open the **Benchmark** tab for the measured results.
-- **Demo memory**: The live demo runs in `DEMO_MODE` with seeded history (`seed/memory_seed.json`). Click **Reset to untrained** in the sidebar to clear memory and watch the agent learn from scratch.
+- **Live demo**: https://oncall-agent-1.onrender.com *(Kept awake by an uptime monitor. If the first load is slow, wait up to a minute.)*
+- **Judge walkthrough**:
+  1. Pick **Pool Exhaustion** and click **Break checkout**.
+  2. Wait for the diagnosis, then click **Approve** in the **Approval Gate**.
+  3. Watch the timeline turn green and the **RECOVERED** card appear, then open the **Benchmark** tab.
+- **Demo memory**: The live demo runs in `DEMO_MODE` with seeded history (`seed/memory_seed.json`). The **Untrained** button is in the top bar and clears memory so judges can watch it learn (click **Trained** to reload the seeded history).
 
 ## Honest Scope
 
@@ -209,22 +209,45 @@ python -m benchmark.run --rounds 3 --seed 42   # single-seed run
 ```
 Or open the **Benchmark** tab directly in the dashboard UI.
 
-## Run (Windows)
-1. Install Node.js (LTS) from nodejs.org if you don't have it.
-2. (Optional, real LLM) in cmd: `set GEMINI_API_KEY=your_key`
-3. In the same cmd, from this folder: `run.bat`
-4. Browser opens at http://localhost:5173
+## Run
 
-Without a key the agent uses an offline heuristic fallback so the demo still runs (shown in the sidebar).
+### 1. Docker Quick Start (Recommended, Port `8001`)
+```bash
+cp .env.example .env        # optional: add GEMINI_API_KEY, OLOSTEP_API_KEY, TELEGRAM_BOT_TOKEN, etc.
+docker compose up --build   # builds dashboard/ + starts demo_app (:8000) & agent API (:8001)
+# Open http://localhost:8001
+```
+Serves the built **Incident Command Center** dashboard at `/` and all `/api` endpoints on port `8001` (`$PORT`).
+
+### 2. Local Dev (Windows with `run.bat`)
+1. Install Node.js (LTS) from nodejs.org if you don't have it.
+2. *(Optional, real LLM)* In `cmd`: `set GEMINI_API_KEY=your_key`
+3. In the same `cmd`, from this folder: `run.bat`
+4. Starts `demo_app` (`:8000`), `agent.api` (`:8001`), and the Vite dev server on http://localhost:5173 (local dev only).
+
+Without `GEMINI_API_KEY`, the agent uses the offline heuristic fallback so the demo still runs.
 
 ## Run Tests
+
+91 automated tests covering enforced approval (`403`), the safety validator, the audit tamper test, and benchmark consistency:
+
 ```bash
 pytest tests/ -v
 ```
 
 ## Layout
-- `demo_app/`   checkout service with 6 realistic faults and fix endpoints (port 8000)
-- `agent/`      collect (logs to evidence), diagnose (LLM + offline fallback), memory, core (apply + verify), api (port 8001) with auto-detection watcher
-- `benchmark/`  benchmark runner (`run.py`), metrics calculator, and results exporter (`results.json`, `results.csv`)
-- `dashboard/`  React + Tailwind + Framer Motion + Lucide UI with fault dropdown, incident alert, and Benchmark view (port 5173)
-- `tests/`      Pytest test suite verifying faults, API, memory comparison, and schema
+
+- `dashboard/` — **Incident Command Center** React UI (served on port `8001` in Docker/production; Vite dev server on `5173` only in local dev)
+- `demo_app/` — Simulated FastAPI checkout service with 6 infra faults, 3 code bugs, and remediation endpoints (port `8000`)
+- `agent/` — Collector, Gemini/offline diagnosis, deterministic safety validator, Olostep research, SQLite memory, policy engine, remediation & verification (`core.py`, `codefix.py`), SHA-256 audit chain, business impact calculator, and FastAPI server (`api.py`, port `8001`)
+- `benchmark/` — Controlled A/B benchmark runner (`run.py`), metrics calculator, and exported results (`results.json`, `results.csv`)
+- `tests/` — Pytest suite (91 tests) covering faults, enforced approval, safety validation, audit tamper detection, and benchmark consistency
+- `seed/`, `samples/`, `tools/`, `integrations/`, `docs/` — Seeded demo memory, sample alert payloads + CLI sender, n8n workflow, and architecture/deploy/MCP docs
+- Root files — `start.py` (single-port production entrypoint), `run.bat` (Windows local dev launcher), `policies.yaml`, `services.yaml`, `Dockerfile`, `docker-compose.yml`, `render.yaml`
+
+## Known Limitations
+
+- Simulated checkout service (`demo_app/`) rather than a live production cluster.
+- Single service per incident (no cross-service cascading dependency graph yet).
+- SQLite memory (single-node local persistence rather than a distributed store).
+- No multi-tenant auth yet (uses optional single-token `API_TOKEN` and `DEMO_MODE` guards).
