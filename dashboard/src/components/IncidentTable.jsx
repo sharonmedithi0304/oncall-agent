@@ -19,9 +19,10 @@ const STATUS_BADGE = {
 
 export default function IncidentTable({ incidents, onSelectIncident }) {
   const [selected, setSelected] = useState(null)
-  const rows = [...(Array.isArray(incidents) ? incidents : [])].reverse()
+  const rows = [...(Array.isArray(incidents) ? incidents.filter(Boolean) : [])].reverse()
 
   const handleRowClick = (inc) => {
+    if (!inc) return
     setSelected(inc)
     if (onSelectIncident) onSelectIncident(inc)
   }
@@ -57,14 +58,14 @@ export default function IncidentTable({ incidents, onSelectIncident }) {
                   </td>
                 </tr>
               ) : (
-                rows.map((inc) => {
-                  const sev = (inc.severity || 'critical').toLowerCase()
-                  const state = (inc.state || inc.status || 'OPEN').toUpperCase()
+                rows.map((inc, idx) => {
+                  const sev = (inc?.severity || 'critical').toLowerCase()
+                  const state = (inc?.state || inc?.status || 'OPEN').toUpperCase()
                   const action =
-                    inc.type === 'codefix'
+                    inc?.type === 'codefix'
                       ? 'codefix'
-                      : inc.diagnosis?.action || inc.fix_result?.action || '—'
-                  const ts = inc.started_at || inc.created_at
+                      : inc?.diagnosis?.action || inc?.fix_result?.action || '—'
+                  const ts = inc?.started_at || inc?.created_at
                   const timeStr = ts
                     ? new Date(ts * 1000).toLocaleTimeString([], {
                         hour: '2-digit',
@@ -73,11 +74,11 @@ export default function IncidentTable({ incidents, onSelectIncident }) {
                       })
                     : '—'
                   const memMode =
-                    inc.fix_result?.memory_on != null
+                    inc?.fix_result?.memory_on != null
                       ? inc.fix_result.memory_on
                         ? 'Memory ON'
                         : 'Memory OFF'
-                      : inc.diagnosis
+                      : inc?.diagnosis
                       ? inc.diagnosis.memories_recalled > 0 || inc.diagnosis.has_seeded_history
                         ? 'Memory ON'
                         : 'Memory OFF'
@@ -85,15 +86,15 @@ export default function IncidentTable({ incidents, onSelectIncident }) {
 
                   return (
                     <tr
-                      key={inc.id}
+                      key={inc?.id || idx}
                       onClick={() => handleRowClick(inc)}
                       className="hover:bg-[#2DD4BF]/[0.06] cursor-pointer transition"
                     >
                       <td className="py-2.5 px-3 font-mono text-[#22D3EE] font-semibold">
-                        {inc.id}
+                        {inc?.id || '—'}
                       </td>
                       <td className="py-2.5 px-3 text-[#E6FFFA]">
-                        {inc.type === 'codefix' ? 'Code Bug' : 'Infrastructure'}
+                        {inc?.type === 'codefix' ? 'Code Bug' : 'Infrastructure'}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[#2DD4BF]">{action}</td>
                       <td className="py-2.5 px-3">

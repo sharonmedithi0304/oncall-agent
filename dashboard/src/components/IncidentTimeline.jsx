@@ -18,16 +18,16 @@ export default function IncidentTimeline({
   diagTs,
   fixTs,
 }) {
-  const incId = diagData?.incident_id || incident?.id || null
-  const hasActiveIncident = Boolean(incident || diagData || faultMarkerTs)
+  const incId = diagData?.incident_id || diagData?.diagnosis?.incident_id || incident?.id || null
+  const hasActiveIncident = Boolean(incident?.id || diagData?.incident_id || diagData || faultMarkerTs)
 
   // Strictly scope audit events to THIS incident_id (never mix older incidents)
   const scopedAudit = incId
-    ? (Array.isArray(auditEntries) ? auditEntries : []).filter((e) => e.incident_id === incId)
+    ? (Array.isArray(auditEntries) ? auditEntries : []).filter((e) => e?.incident_id === incId)
     : []
 
   const findAudit = (eventName) => {
-    const matches = scopedAudit.filter((e) => e.event === eventName)
+    const matches = scopedAudit.filter((e) => e?.event === eventName)
     return matches.length ? matches[matches.length - 1] : null
   }
 
@@ -38,7 +38,7 @@ export default function IncidentTimeline({
   // Only accept fixResult if it belongs to this incident_id
   const candidateRes = fixResult || incident?.fix_result || incident?.codefix_result || null
   const res =
-    candidateRes && (!incId || !candidateRes.incident_id || candidateRes.incident_id === incId)
+    candidateRes && incId && (!candidateRes?.incident_id || candidateRes?.incident_id === incId)
       ? candidateRes
       : null
 

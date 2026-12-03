@@ -22,15 +22,21 @@ export default function ApprovalCard({
   onReject,
   onRollback,
 }) {
-  const activeCodefix = incident?.codefix_proposal || codefixProposal
-  const d = diagData?.diagnosis || incident?.diagnosis
-  const currentIncId = diagData?.incident_id || incident?.id || activeCodefix?.incident_id || null
+  const activeCodefix = incident?.codefix_proposal || codefixProposal || null
+  const d = diagData?.diagnosis || incident?.diagnosis || null
+  const currentIncId =
+    diagData?.incident_id ||
+    diagData?.diagnosis?.incident_id ||
+    incident?.id ||
+    activeCodefix?.incident_id ||
+    null
 
   const pol =
-    (activeCodefix && activeCodefix.policy_decision) ||
+    activeCodefix?.policy_decision ||
     d?.policy_decision ||
     diagData?.policy ||
-    incident?.policy_decision
+    incident?.policy_decision ||
+    null
 
   const incState = (incident?.state || incident?.status || '').toUpperCase()
   const isCurrentOpen =
@@ -38,17 +44,19 @@ export default function ApprovalCard({
   const isRolledBack = incState === 'ROLLED_BACK'
 
   // Scope any result strictly to the currently selected incident_id
-  const rawRes = fixResult || codefixResult || incident?.codefix_result || incident?.fix_result
+  const rawRes = fixResult || codefixResult || incident?.codefix_result || incident?.fix_result || null
   const scopedRes =
     rawRes &&
-    (!currentIncId || !rawRes.incident_id || rawRes.incident_id === currentIncId) &&
-    (!incident || !isCurrentOpen || rawRes.incident_id === currentIncId)
+    currentIncId &&
+    (!rawRes?.incident_id || rawRes?.incident_id === currentIncId) &&
+    (!incident || !isCurrentOpen || rawRes?.incident_id === currentIncId)
       ? rawRes
       : null
 
   const cfResult =
     codefixResult &&
-    (!currentIncId || !codefixResult.incident_id || codefixResult.incident_id === currentIncId)
+    currentIncId &&
+    (!codefixResult?.incident_id || codefixResult?.incident_id === currentIncId)
       ? codefixResult
       : incident?.codefix_result || null
 
@@ -111,7 +119,7 @@ export default function ApprovalCard({
         <div className="grid grid-cols-2 gap-2.5">
           <button
             onClick={activeCodefix ? onApproveCodefix : onApproveInfra}
-            disabled={applying || codefixApplying}
+            disabled={applying || codefixApplying || !currentIncId}
             className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#2DD4BF] to-[#34D399] text-[#040D12] text-xs font-bold hover:brightness-110 transition flex items-center justify-center gap-1.5 disabled:opacity-45 shadow-[0_0_18px_rgba(45,212,191,0.3)]"
           >
             {applying || codefixApplying ? (
@@ -126,7 +134,7 @@ export default function ApprovalCard({
 
           <button
             onClick={onReject}
-            disabled={applying || codefixApplying}
+            disabled={applying || codefixApplying || !currentIncId}
             className="py-2.5 px-3 rounded-xl border border-[#F87171]/40 bg-[#F87171]/15 text-[#F87171] text-xs font-bold hover:bg-[#F87171]/25 transition flex items-center justify-center gap-1.5 disabled:opacity-45"
           >
             <XCircle size={14} /> Reject
@@ -226,11 +234,11 @@ export default function ApprovalCard({
             </p>
           )}
 
-          {onRollback && currentIncId && (
+          {onRollback && (
             <button
-              onClick={() => onRollback(currentIncId)}
-              disabled={rollingBack}
-              className="w-full mt-1 py-2 rounded-xl border border-[#F87171]/35 bg-[#F87171]/15 text-[#F87171] font-semibold hover:bg-[#F87171]/25 transition flex items-center justify-center gap-1.5"
+              onClick={() => currentIncId && onRollback(currentIncId)}
+              disabled={rollingBack || !currentIncId}
+              className="w-full mt-1 py-2 rounded-xl border border-[#F87171]/35 bg-[#F87171]/15 text-[#F87171] font-semibold hover:bg-[#F87171]/25 transition flex items-center justify-center gap-1.5 disabled:opacity-45"
             >
               <RotateCcw size={13} className={rollingBack ? 'animate-spin' : ''} />
               {rollingBack ? 'Rolling back…' : 'Rollback'}

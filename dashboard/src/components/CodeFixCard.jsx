@@ -32,11 +32,12 @@ export default function CodeFixCard({
 
   if (!proposal) return null
 
-  const tb = proposal.traceback_info || {}
-  const diffLines = (proposal.diff || '').split('\n')
-  const sandbox = proposal.sandbox_test || {}
-  const isOffline = proposal.model_used === 'offline-patcher'
-  const pol = proposal.policy_decision
+  const tb = proposal?.traceback_info || {}
+  const diffLines = (proposal?.diff || '').split('\n')
+  const sandbox = proposal?.sandbox_test || {}
+  const isOffline = proposal?.model_used === 'offline-patcher'
+  const pol = proposal?.policy_decision
+  const incId = proposal?.incident_id || null
 
   return (
     <motion.div
@@ -232,7 +233,7 @@ export default function CodeFixCard({
       {!result ? (
         <button
           onClick={onApprove}
-          disabled={applying}
+          disabled={applying || !incId}
           className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 font-bold hover:brightness-110 disabled:opacity-50 transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
         >
           {applying ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
@@ -326,9 +327,9 @@ export default function CodeFixCard({
           {/* Rollback button */}
           {onRollback && (
             <button
-              onClick={onRollback}
-              disabled={rollingBack}
-              className="w-full mt-3 py-2 px-3 rounded-xl border border-rose-400/30 bg-rose-500/10 text-rose-300 text-xs font-semibold hover:bg-rose-500/20 transition flex items-center justify-center gap-2"
+              onClick={() => incId && onRollback(incId)}
+              disabled={rollingBack || !incId}
+              className="w-full mt-3 py-2 px-3 rounded-xl border border-rose-400/30 bg-rose-500/10 text-rose-300 text-xs font-semibold hover:bg-rose-500/20 transition flex items-center justify-center gap-2 disabled:opacity-45"
             >
               <RotateCcw size={14} className={rollingBack ? 'animate-spin' : ''} />
               {rollingBack ? 'Rolling back code fix…' : 'Rollback Code Patch'}

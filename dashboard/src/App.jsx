@@ -62,7 +62,11 @@ export default function App() {
   selectedIncidentIdRef.current = selectedIncidentId
 
   const fail = (e) => {
-    setToast(e.message || String(e))
+    const raw = e?.message || String(e || '')
+    const isNullRead =
+      e instanceof TypeError ||
+      /cannot read propert|null|undefined|reading 'incident_id'|reading 'id'/i.test(raw)
+    setToast(isNullRead || !raw ? 'No active incident' : raw)
     setTimeout(() => setToast(''), 5000)
   }
 
@@ -82,57 +86,61 @@ export default function App() {
           api.codefixStatus().catch(() => ({})),
           api.audit().catch(() => []),
         ])
-        if (!alive) return
+        if (!alive || !s || typeof s !== 'object') return
         setSt(s)
         setInitialLoading(false)
-        if (Array.isArray(audList)) setAuditEntries(audList)
+        if (Array.isArray(audList)) setAuditEntries(audList.filter(Boolean))
 
         const nowSec = Date.now() / 1000
-        const nowDegraded = Boolean(s.fault || s.errors > 0 || s.p95_ms > 500)
+        const nowDegraded = Boolean(s?.fault || s?.errors > 0 || s?.p95_ms > 500)
         if (nowDegraded && !prevDegradedRef.current) {
           setFaultMarkerTs(nowSec)
           setRecoveredFlash(false)
         }
         prevDegradedRef.current = nowDegraded
 
-        if (s.online) {
-          setHist((h) => [...h.slice(-240), { ts: nowSec, p95_ms: Number(s.p95_ms) || 0 }])
+        if (s?.online) {
+          setHist((h) => [...h.slice(-240), { ts: nowSec, p95_ms: Number(s?.p95_ms) || 0 }])
         }
 
         if (Array.isArray(incList)) {
-          setIncidents(incList)
-          const active = incList.find(
+          const validList = incList.filter(Boolean)
+          setIncidents(validList)
+          const active = validList.find(
             (i) =>
-              ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) ||
-              ['detected', 'codefix_proposed'].includes(i.status)
+              ['OPEN', 'APPROVED', 'APPLIED'].includes(i?.state) ||
+              ['detected', 'codefix_proposed'].includes(i?.status)
           )
           const selected = selectedIncidentIdRef.current
-            ? incList.find((i) => i.id === selectedIncidentIdRef.current)
+            ? validList.find((i) => i?.id === selectedIncidentIdRef.current)
             : null
           const diagMatched = activeDiagIncIdRef.current
-            ? incList.find((i) => i.id === activeDiagIncIdRef.current)
+            ? validList.find((i) => i?.id === activeDiagIncIdRef.current)
             : null
           const target = selected || diagMatched || active || null
-          if (target) {
-            if (target.codefix_proposal) {
+          if (target?.id) {
+            if (target?.codefix_proposal) {
               setCodefixProposal({ ...target.codefix_proposal, incident_id: target.id })
             }
-            if (target.codefix_result) {
+            if (target?.codefix_result) {
               setCodefixResult({ ...target.codefix_result, incident_id: target.id })
             }
-            if (target.fix_result) {
+            if (target?.fix_result) {
               setFixes((f) => ({ ...f, on: { ...target.fix_result, incident_id: target.id } }))
             }
           }
-          if (cfStatus?.proposal && active) {
-            const propIncId = cfStatus.proposal.incident_id
+          if (cfStatus?.proposal && active?.id) {
+            const propIncId = cfStatus?.proposal?.incident_id
             if (!propIncId || propIncId === active.id) {
               setCodefixProposal((prev) =>
-                prev && prev.incident_id === (propIncId || active.id)
+                prev?.incident_id === (propIncId || active.id)
                   ? prev
                   : { ...cfStatus.proposal, incident_id: propIncId || active.id }
               )
-              if (cfStatus.result && (!cfStatus.result.incident_id || cfStatus.result.incident_id === active.id)) {
+              if (
+                cfStatus?.result &&
+                (!cfStatus.result?.incident_id || cfStatus.result?.incident_id === active.id)
+              ) {
                 setCodefixResult({ ...cfStatus.result, incident_id: active.id })
               }
             }
@@ -207,8 +215,10 @@ export default function App() {
   const handleCodefixFollowup = async (evidence, incId = null) => {
     if (evidence?.has_code_bug) {
       try {
-        const prop = await api.codefixPropose()
-        setCodefixProposal(incId ? { ...prop, incident_id: prop.incident_id || incId } : prop)
+        const prop = await api.codefixPropose(incId || undefined)
+        setCodefixProposal(
+          incId && prop ? { ...prop, incident_id: prop?.incident_id || incId } : prop || null
+        )
       } catch (e) {
         console.error('codefix proposal error', e)
       }
@@ -239,7 +249,7 @@ export default function App() {
           setDiag((d) => ({ ...d, [arm]: fallbackRes }))
           setDiagTs(Date.now() / 1000)
           setDiagNote((n) => ({ ...n, [arm]: 'Gemini exceeded 25s — showing offline heuristic fallback.' }))
-          await handleCodefixFollowup(fallbackRes.evidence, fallbackRes.incident_id)
+          await handleCodefixFollowup(fallbackRes?.evidence, fallbackRes?.incident_id)
           refreshAudit()
         } catch (e) {
           fail(e)
@@ -255,10 +265,10 @@ export default function App() {
       if (timeoutId) clearTimeout(timeoutId)
       setDiag((d) => ({ ...d, [arm]: r }))
       setDiagTs(Date.now() / 1000)
-      if (r.diagnosis?.gemini_fallback && !customNote) {
+      if (r?.diagnosis?.gemini_fallback && !customNote) {
         setDiagNote((n) => ({ ...n, [arm]: 'Gemini timed out — fell back to offline heuristic.' }))
       }
-      await handleCodefixFollowup(r.evidence, r.incident_id)
+      await handleCodefixFollowup(r?.evidence, r?.incident_id)
       refreshAudit()
     } catch (e) {
       if (e.name === 'AbortError' || diagGenRef.current[arm] !== gen) return
@@ -300,7 +310,7 @@ export default function App() {
             off: 'Gemini exceeded 25s — showing offline heuristic fallback.',
             on: 'Gemini exceeded 25s — showing offline heuristic fallback.',
           })
-          await handleCodefixFollowup(fb.evidence, fb.on?.incident_id || fb.off?.incident_id)
+          await handleCodefixFollowup(fb?.evidence, fb?.on?.incident_id || fb?.off?.incident_id)
           refreshAudit()
         } catch (e) {
           fail(e)
@@ -314,13 +324,13 @@ export default function App() {
       const res = await api.diagnoseBoth({ forceOffline, signal: controller.signal })
       if (diagGenRef.current.off !== genOff && diagGenRef.current.on !== genOn) return
       if (timeoutId) clearTimeout(timeoutId)
-      setDiag({ off: res.off, on: res.on })
+      setDiag({ off: res?.off, on: res?.on })
       setDiagTs(Date.now() / 1000)
       setDiagNote({
-        off: res.off?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline heuristic.' : '',
-        on: res.on?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline heuristic.' : '',
+        off: res?.off?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline heuristic.' : '',
+        on: res?.on?.diagnosis?.gemini_fallback ? 'Gemini timed out — fell back to offline heuristic.' : '',
       })
-      await handleCodefixFollowup(res.evidence, res.on?.incident_id || res.off?.incident_id)
+      await handleCodefixFollowup(res?.evidence, res?.on?.incident_id || res?.off?.incident_id)
       refreshAudit()
     } catch (e) {
       if (e.name === 'AbortError') return
@@ -342,36 +352,49 @@ export default function App() {
 
   const approve = (which) =>
     run('fix-' + which, async () => {
-      const d = diag[which]
-      const usedIncId = d.incident_id || d.diagnosis?.incident_id || currentIncident?.id
+      const d = diag?.[which] || activeDiagData
+      const usedIncId =
+        d?.incident_id || d?.diagnosis?.incident_id || currentIncident?.id || null
+      if (!usedIncId || !d?.diagnosis?.action) {
+        setToast('No active incident')
+        setTimeout(() => setToast(''), 4000)
+        return
+      }
       const r = await api.fix({
         action: d.diagnosis.action,
         diagnosis: d.diagnosis,
         evidence: d.evidence,
         use_memory: which === 'on',
-        approval_id: d.approval_id || d.diagnosis?.approval_id,
+        approval_id: d?.approval_id || d?.diagnosis?.approval_id,
         incident_id: usedIncId,
       })
-      setFixes((f) => ({ ...f, [which]: { ...r, incident_id: usedIncId || r.incident_id } }))
-      if (r.recovered) triggerRecoveredFlash()
+      setFixes((f) => ({
+        ...f,
+        [which]: r ? { ...r, incident_id: usedIncId || r?.incident_id } : null,
+      }))
+      if (r?.recovered) triggerRecoveredFlash()
       refreshMemory()
       refreshIncidents()
       refreshAudit()
     })
 
   const approveCodefix = async () => {
-    if (!codefixProposal) return
+    const activeProposal = currentIncident?.codefix_proposal || codefixProposal
+    const usedIncId = activeProposal?.incident_id || currentIncident?.id || null
+    if (!activeProposal || !usedIncId) {
+      setToast('No active incident')
+      setTimeout(() => setToast(''), 4000)
+      return
+    }
     setCodefixApplying(true)
     try {
-      const activeProposal = currentIncident?.codefix_proposal || codefixProposal
-      const usedIncId = activeProposal?.incident_id || currentIncident?.id
       const res = await api.codefixApprove(
         activeProposal,
         activeProposal?.approval_id || currentIncident?.approval_id,
         usedIncId
       )
-      setCodefixResult({ ...res, incident_id: usedIncId || res.incident_id })
-      if (res.recovered) triggerRecoveredFlash()
+      setCodefixResult(res ? { ...res, incident_id: usedIncId || res?.incident_id } : null)
+      if (res?.recovered) triggerRecoveredFlash()
       refreshMemory()
       refreshIncidents()
       refreshAudit()
@@ -382,8 +405,14 @@ export default function App() {
   }
 
   const handleReject = async () => {
+    const incId =
+      currentIncident?.id || activeDiagData?.incident_id || diag?.[activeArm]?.incident_id || null
+    if (!incId) {
+      setToast('No active incident')
+      setTimeout(() => setToast(''), 4000)
+      return
+    }
     try {
-      const incId = currentIncident?.id || diag[activeArm]?.incident_id
       await api.reject(incId, 'Rejected by operator in Command Center')
       setToast('Incident proposal rejected and logged to audit chain.')
       setTimeout(() => setToast(''), 4000)
@@ -401,9 +430,15 @@ export default function App() {
   }
 
   const handleRollback = async (incidentId) => {
+    const targetIncId = incidentId || currentIncident?.id || activeDiagData?.incident_id || null
+    if (!targetIncId) {
+      setToast('No active incident')
+      setTimeout(() => setToast(''), 4000)
+      return
+    }
     setRollingBack(true)
     try {
-      await api.rollback(incidentId)
+      await api.rollback(targetIncId)
       setToast('Rollback completed: state restored and audit entry logged.')
       setTimeout(() => setToast(''), 4000)
       setFixes({ off: null, on: null })
@@ -417,36 +452,37 @@ export default function App() {
     setRollingBack(false)
   }
 
-  const filteredIncidents = incidents.filter(
-    (i) => selectedService === 'all' || (i.service || 'checkout') === selectedService
+  const filteredIncidents = (Array.isArray(incidents) ? incidents : []).filter(
+    (i) => i && (selectedService === 'all' || (i?.service || 'checkout') === selectedService)
   )
 
   const activeIncident = filteredIncidents.find(
     (i) =>
-      ['OPEN', 'APPROVED', 'APPLIED'].includes(i.state) ||
-      ['detected', 'codefix_proposed'].includes(i.status)
+      ['OPEN', 'APPROVED', 'APPLIED'].includes(i?.state) ||
+      ['detected', 'codefix_proposed'].includes(i?.status)
   )
-  const activeDiagData = diag[activeArm] || diag.on || diag.off
+  const activeDiagData = diag?.[activeArm] || diag?.on || diag?.off || null
   const diagIncId = activeDiagData?.incident_id || activeDiagData?.diagnosis?.incident_id || null
   activeDiagIncIdRef.current = diagIncId
 
   const currentIncident =
-    (selectedIncidentId ? filteredIncidents.find((i) => i.id === selectedIncidentId) : null) ||
-    (diagIncId ? filteredIncidents.find((i) => i.id === diagIncId) : null) ||
+    (selectedIncidentId ? filteredIncidents.find((i) => i?.id === selectedIncidentId) : null) ||
+    (diagIncId ? filteredIncidents.find((i) => i?.id === diagIncId) : null) ||
     activeIncident ||
     null
 
   const selectIncident = (inc) => {
+    if (!inc?.id) return
     setSelectedIncidentId(inc.id)
     setDiagNote({ off: '', on: '' })
-    if (inc.diagnosis && inc.evidence) {
+    if (inc?.diagnosis && inc?.evidence) {
       setDiag({
         off: null,
         on: {
           diagnosis: inc.diagnosis,
           evidence: inc.evidence,
           use_memory: true,
-          approval_id: inc.approval_id || inc.diagnosis?.approval_id,
+          approval_id: inc?.approval_id || inc?.diagnosis?.approval_id,
           incident_id: inc.id,
         },
       })
@@ -454,23 +490,23 @@ export default function App() {
     } else {
       setDiag({ off: null, on: null })
     }
-    setCodefixProposal(inc.codefix_proposal ? { ...inc.codefix_proposal, incident_id: inc.id } : null)
-    setCodefixResult(inc.codefix_result ? { ...inc.codefix_result, incident_id: inc.id } : null)
+    setCodefixProposal(inc?.codefix_proposal ? { ...inc.codefix_proposal, incident_id: inc.id } : null)
+    setCodefixResult(inc?.codefix_result ? { ...inc.codefix_result, incident_id: inc.id } : null)
     setFixes({
       off: null,
-      on: inc.fix_result ? { ...inc.fix_result, incident_id: inc.id } : null,
+      on: inc?.fix_result ? { ...inc.fix_result, incident_id: inc.id } : null,
     })
   }
 
-  const degraded = Boolean(st.fault || st.errors > 0 || st.p95_ms > 500)
-  const canDiagnose = Boolean(st.online && degraded)
-  const rawFixResult = fixes[activeArm] || fixes.on || fixes.off
+  const degraded = Boolean(st?.fault || st?.errors > 0 || st?.p95_ms > 500)
+  const canDiagnose = Boolean(st?.online && degraded)
+  const rawFixResult = fixes?.[activeArm] || fixes?.on || fixes?.off || null
   const activeFixResult =
     rawFixResult &&
-    (!currentIncident?.id || !rawFixResult.incident_id || rawFixResult.incident_id === currentIncident.id)
+    (!currentIncident?.id || !rawFixResult?.incident_id || rawFixResult?.incident_id === currentIncident?.id)
       ? rawFixResult
       : currentIncident?.fix_result
-        ? { ...currentIncident.fix_result, incident_id: currentIncident.id }
+        ? { ...currentIncident.fix_result, incident_id: currentIncident?.id }
         : null
   const evidence = activeDiagData?.evidence || currentIncident?.evidence
 
@@ -710,10 +746,10 @@ export default function App() {
                       applying={busy.startsWith('fix')}
                       codefixApplying={codefixApplying}
                       rollingBack={rollingBack}
-                      onApproveInfra={() => approve(activeArm)}
+                      onApproveInfra={() => approve(diag?.[activeArm] ? activeArm : diag?.on ? 'on' : 'off')}
                       onApproveCodefix={approveCodefix}
                       onReject={handleReject}
-                      onRollback={(incId) => handleRollback(incId || currentIncident?.id)}
+                      onRollback={(incId) => handleRollback(incId || currentIncident?.id || null)}
                     />
                   </motion.div>
                 </div>
@@ -723,8 +759,8 @@ export default function App() {
               {(currentIncident?.codefix_proposal ||
                 (codefixProposal &&
                   (!currentIncident?.id ||
-                    !codefixProposal.incident_id ||
-                    codefixProposal.incident_id === currentIncident.id))) && (
+                    !codefixProposal?.incident_id ||
+                    codefixProposal?.incident_id === currentIncident?.id))) && (
                 <motion.div {...cardAnim(7)} className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-bold flex items-center gap-2 text-[#E6FFFA]">
@@ -744,15 +780,16 @@ export default function App() {
                     result={
                       (codefixResult &&
                         (!currentIncident?.id ||
-                          !codefixResult.incident_id ||
-                          codefixResult.incident_id === currentIncident.id)
+                          !codefixResult?.incident_id ||
+                          codefixResult?.incident_id === currentIncident?.id)
                         ? codefixResult
                         : null) || currentIncident?.codefix_result
                     }
                     onRollback={() =>
                       handleRollback(
                         (currentIncident?.codefix_proposal || codefixProposal)?.incident_id ||
-                          currentIncident?.id
+                          currentIncident?.id ||
+                          null
                       )
                     }
                     rollingBack={rollingBack}
