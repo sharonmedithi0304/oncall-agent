@@ -45,11 +45,11 @@ export default function InvestigationCard({
 }) {
   const [elapsed, setElapsed] = useState(0)
   const isMemoryOn = arm === 'on'
-  const busy = isMemoryOn ? diagBusy.on : diagBusy.off
-  const data = isMemoryOn ? diag.on : diag.off
-  const fixRes = isMemoryOn ? fixes.on : fixes.off
-  const note = isMemoryOn ? diagNote.on : diagNote.off
-  const d = data?.diagnosis
+  const busy = Boolean(isMemoryOn ? diagBusy?.on : diagBusy?.off)
+  const data = (isMemoryOn ? diag?.on : diag?.off) || null
+  const fixRes = (isMemoryOn ? fixes?.on : fixes?.off) || null
+  const note = (isMemoryOn ? diagNote?.on : diagNote?.off) || ''
+  const d = data?.diagnosis || null
 
   useEffect(() => {
     if (!busy) {
@@ -123,10 +123,10 @@ export default function InvestigationCard({
 
           <button
             onClick={onRunBoth}
-            disabled={diagBusy.on || diagBusy.off}
+            disabled={Boolean(diagBusy?.on || diagBusy?.off)}
             className="py-2 px-3 rounded-xl glass-soft text-xs font-semibold text-[#22D3EE] hover:border-[#22D3EE]/50 transition disabled:opacity-40"
           >
-            {diagBusy.on || diagBusy.off ? 'Running…' : 'Compare both'}
+            {diagBusy?.on || diagBusy?.off ? 'Running…' : 'Compare both'}
           </button>
         </div>
       )}
@@ -260,7 +260,7 @@ export default function InvestigationCard({
             ) : (
               <p className="text-[#7FA8A8]">
                 {d.research_status === 'research unavailable'
-                  ? 'Research unavailable (key not set)'
+                  ? d.research_reason || 'Research unavailable'
                   : 'No external sources returned.'}
               </p>
             )}

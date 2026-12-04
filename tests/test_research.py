@@ -84,7 +84,25 @@ def test_research_fallback_on_timeout_never_leaks_key(monkeypatch):
     )
     assert res["status"] == "research unavailable"
     assert res["sources"] == []
+    assert "Olostep lookup failed" in res.get("reason", "")
     assert secret not in str(res)
+
+    # Diagnose propagates research_reason without leaking the API key
+    monkeypatch.setattr(
+        dg,
+        "collect",
+        lambda: {
+            "incident_detected": True,
+            "error_count": 0,
+            "error_class": "slow query",
+            "symptom_type": "latency-only",
+            "version_changed": False,
+        },
+    )
+    _, d = dg.diagnose(use_memory=False, incident_id="inc-res-timeout-diag")
+    assert d["research_status"] == "research unavailable"
+    assert "Olostep lookup failed" in d.get("research_reason", "")
+    assert secret not in json.dumps(d)
 
     entries = audit.get_audit_log(incident_id="inc-res-timeout")
     assert len(entries) >= 1

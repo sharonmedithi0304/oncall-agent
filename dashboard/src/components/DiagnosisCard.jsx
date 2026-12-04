@@ -203,6 +203,7 @@ export default function DiagnosisCard({
             sources={d.research_sources}
             query={d.research_query}
             status={d.research_status}
+            reason={d.research_reason}
             iconClassName="text-cyan-400"
           />
 
