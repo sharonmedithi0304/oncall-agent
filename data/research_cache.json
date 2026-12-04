@@ -64,5 +64,93 @@
       }
     ],
     "ts": 1795886198.1488366
+  },
+  "database connection pool exhaustion fix": {
+    "status": "ok",
+    "query": "database connection pool exhaustion fix",
+    "sources": [
+      {
+        "title": "How to fix database connection pool exhaustion pool at 100%, HTTP 503?",
+        "url": "https://www.sherlocks.ai/guides/databases/connection-pool-exhaustion",
+        "snippet": "TL;DR A pool pinned at 100% is reporting that statements stopped returning quickly, not that the pool is too small. Concurrency in use equa\u2026"
+      },
+      {
+        "title": "Fixing \"Timeout Expired: Connection Pool Exhausted\" in .NET",
+        "url": "https://milanjovanovic.tech/blog/connection-pool-exhausted-timeout-dotnet",
+        "snippet": "A code path that skips disposal. The classic is manual ADO.NET without using, where the error path leaks: ... Connections held, not leaked.\u2026"
+      },
+      {
+        "title": "Pooling | node-postgres",
+        "url": "https://node-postgres.com/features/pooling",
+        "snippet": "You must always return the client to the pool if you ... If you don\u2019t release the client your application will leak them and eventually you\u2026"
+      }
+    ],
+    "ts": 1796396418.953048
+  },
+  "database slow query missing index checkout fix": {
+    "status": "ok",
+    "query": "database slow query missing index checkout fix",
+    "sources": [
+      {
+        "title": "MySQL Slow Query Log: Enable, Analyze with\u2026 | JusDB Blog",
+        "url": "https://www.jusdb.com/blog/mysql-slow-query-log-optimization",
+        "snippet": "Runtime Configuration No Restart Required All slow query log variables are dynamic in MySQL 5.6+ and can be changed at runtime with SET GLO\u2026"
+      },
+      {
+        "title": "Slow Queries During Checkout Window 5m, MySQL - Vortex IQ Help Centre",
+        "url": "https://vortexiq.mintlify.app/nerve-centre/kpi-cards/mysql/slow-queries-during-checkout-window-5m",
+        "snippet": "Slow Queries During Checkout Window 5m, MySQL At a glance A correlated table that lists every slow query a statement whose execution exceed\u2026"
+      },
+      {
+        "title": "Missing indexes are slowing down your database - here's how to find and fix them with Sentry",
+        "url": "https://blog.sentry.io/missing-indexes-are-slowing-down-your-database-heres-how-to-find-and-fix/",
+        "snippet": "Not every column or field needs an index. To avoid overloading your DB, focus on the areas where indexes make the most impact. ... Filtered\u2026"
+      }
+    ],
+    "ts": 1796396425.5462203
+  },
+  "downstream payment-gateway timeout circuit breaker fix": {
+    "status": "ok",
+    "query": "downstream payment-gateway timeout circuit breaker fix",
+    "sources": [
+      {
+        "title": "10 Tips for Building Resilient Payment Systems - Shopify",
+        "url": "https://shopify.engineering/building-resilient-payment-systems",
+        "snippet": "But services that go down tend to stay down for a while, so if we see multiple timeouts in a short period of time, we can improve on this b\u2026"
+      },
+      {
+        "title": "Failure and recovery \u2014 \"what happens when X breaks?\"",
+        "url": "https://technohubnetwork.com/v2/guide/failure-recovery",
+        "snippet": "Failure and recovery \u2014 \"what happens when X breaks?\" 9.1 Resilience toolkit Timeouts everywhere: connect + read timeouts on every networ\u2026"
+      },
+      {
+        "title": "Circuit Breaker Pattern with Spring Cloud and Resilience4j",
+        "url": "https://thecodeforge.io/java/spring-cloud-circuit-breaker/",
+        "snippet": "Added slow-call-duration-threshold: 2s and slow-call-rate-threshold: 60 to all payment service circuit breaker instances. Added a time limi\u2026"
+      }
+    ],
+    "ts": 1796396438.4795954
+  },
+  "cache disabled database latency spike checkout fix": {
+    "status": "ok",
+    "query": "cache disabled database latency spike checkout fix",
+    "sources": [
+      {
+        "title": "How We Reduced WooCommerce Checkout Latency by 64% with Redis and PHP 8.2 - DEV Community",
+        "url": "https://dev.to/rohit_govind/how-we-reduced-woocommerce-checkout-latency-by-64-with-redis-and-php-82-coh",
+        "snippet": "The storefront homepage was blazing fast. Cloudflare cached catalog and product pages in under 140 ms. Every synthetic Lighthouse test look\u2026"
+      },
+      {
+        "title": "This is Fine: How Disabling Caching Can Set Your Database Ablaze \u2014 billacode",
+        "url": "https://billacode.com/blogs/this-is-fine-how-disabling-caching-can-set-your-database-ablaze",
+        "snippet": "Caching exists for a reason. In modern applications, databases are often the bottleneck. Every query, every read, every write takes time an\u2026"
+      },
+      {
+        "title": "Mysql | devopsdrill",
+        "url": "https://devopsdrill.com/tools/mysql",
+        "snippet": "MySQL's query cache stored the exact result set of a SELECT keyed on its literal SQL text, but it used a single global mutex, so every sing\u2026"
+      }
+    ],
+    "ts": 1796396443.7413452
   }
 }
