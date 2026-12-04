@@ -39,17 +39,21 @@ export default function ApprovalCard({
     null
 
   const incState = (incident?.state || incident?.status || '').toUpperCase()
-  const isCurrentOpen =
-    !incident || ['OPEN', 'DETECTED', 'CODEFIX_PROPOSED'].includes(incState)
-  const isRolledBack = incState === 'ROLLED_BACK'
+  const incStatus = (incident?.status || '').toUpperCase()
+  const isRolledBack = incState === 'ROLLED_BACK' || incStatus === 'ROLLED_BACK'
+  const isRejected = incState === 'REJECTED' || incStatus === 'REJECTED'
+  const isResolvedState =
+    ['APPROVED', 'APPLIED', 'RECOVERED', 'VERIFIED'].includes(incState) ||
+    ['APPROVED', 'APPLIED', 'RECOVERED', 'VERIFIED'].includes(incStatus)
 
   // Scope any result strictly to the currently selected incident_id
   const rawRes = fixResult || codefixResult || incident?.codefix_result || incident?.fix_result || null
+  const isOpenInc = !incident || ['OPEN', 'DETECTED', 'CODEFIX_PROPOSED'].includes(incState)
   const scopedRes =
     rawRes &&
     currentIncId &&
     (!rawRes?.incident_id || rawRes?.incident_id === currentIncId) &&
-    (!incident || !isCurrentOpen || rawRes?.incident_id === currentIncId)
+    (!isOpenInc || isResolvedState || rawRes?.incident_id === currentIncId)
       ? rawRes
       : null
 
@@ -60,13 +64,26 @@ export default function ApprovalCard({
       ? codefixResult
       : incident?.codefix_result || null
 
+  const isRecoveredOrVerified =
+    !isRolledBack &&
+    !isRejected &&
+    (isResolvedState || Boolean(scopedRes?.recovered) || Boolean(cfResult?.recovered))
+
+  const isCurrentOpen = !isRolledBack && !isRejected && !isRecoveredOrVerified && isOpenInc
+
   const confidencePct = activeCodefix
     ? 90
     : d?.confidence != null
     ? Math.round(d.confidence * 100)
     : null
   const riskTier = pol?.risk_tier || (activeCodefix ? 'high' : '—')
-  const decision = pol?.decision || 'NEEDS_APPROVAL'
+  const badgeLabel = isRecoveredOrVerified
+    ? 'APPROVED · APPLIED'
+    : isRolledBack
+    ? 'ROLLED_BACK'
+    : isRejected
+    ? 'REJECTED'
+    : pol?.decision || 'NEEDS_APPROVAL'
 
   const tierCls =
     riskTier === 'low'
@@ -80,12 +97,13 @@ export default function ApprovalCard({
   const isInvestigate = !activeCodefix && d?.action === 'investigate'
   const showApproveReject = Boolean(
     isCurrentOpen &&
+      !isRecoveredOrVerified &&
       !isInvestigate &&
       ((activeCodefix && !cfResult) || (d && !scopedRes?.recovered))
   )
 
   const showOutcomeBanner = Boolean(
-    (isRolledBack || (scopedRes && !isCurrentOpen)) && (scopedRes || isRolledBack)
+    isRolledBack || isRecoveredOrVerified || (scopedRes && !isCurrentOpen)
   )
 
   return (
@@ -102,14 +120,16 @@ export default function ApprovalCard({
           )}
           <span
             className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-              decision === 'AUTO_APPLY'
+              isRecoveredOrVerified || badgeLabel === 'AUTO_APPLY'
                 ? 'bg-[#34D399]/15 border-[#34D399]/40 text-[#34D399]'
-                : decision === 'BLOCKED'
+                : isRolledBack || badgeLabel === 'BLOCKED'
                 ? 'bg-[#F87171]/15 border-[#F87171]/40 text-[#F87171]'
+                : isRejected
+                ? 'bg-white/10 border-white/20 text-[#7FA8A8]'
                 : 'bg-[#F5B748]/15 border-[#F5B748]/40 text-[#F5B748]'
             }`}
           >
-            {decision}
+            {badgeLabel}
           </span>
         </div>
       </div>
@@ -180,7 +200,7 @@ export default function ApprovalCard({
       {showOutcomeBanner ? (
         <div
           className={`rounded-xl p-3.5 border space-y-2 text-xs ${
-            scopedRes?.recovered && !isRolledBack
+            isRecoveredOrVerified
               ? 'bg-[#34D399]/10 border-[#34D399]/35'
               : 'bg-[#F87171]/10 border-[#F87171]/35'
           }`}
@@ -188,26 +208,28 @@ export default function ApprovalCard({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span
               className={`font-bold flex items-center gap-1.5 ${
-                scopedRes?.recovered && !isRolledBack ? 'text-[#34D399]' : 'text-[#F87171]'
+                isRecoveredOrVerified ? 'text-[#34D399]' : 'text-[#F87171]'
               }`}
             >
-              {scopedRes?.recovered && !isRolledBack ? (
-                <CheckCircle2 size={15} />
-              ) : (
-                <XCircle size={15} />
-              )}
-              {scopedRes?.recovered && !isRolledBack
+              {isRecoveredOrVerified ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+              {isRecoveredOrVerified
                 ? 'RECOVERED'
                 : isRolledBack || scopedRes?.auto_rolled_back
                 ? 'FAILED - AUTO-ROLLED BACK'
                 : 'NOT RECOVERED'}
             </span>
-            {scopedRes?.recovered && !isRolledBack && scopedRes?.verified_twice !== false && (
+            {isRecoveredOrVerified && scopedRes?.verified_twice !== false && (
               <span className="px-2 py-0.5 rounded-full bg-[#22D3EE]/15 border border-[#22D3EE]/35 text-[#22D3EE] font-semibold">
                 Verified twice
               </span>
             )}
           </div>
+
+          {isRecoveredOrVerified && (
+            <p className="text-[#E6FFFA] font-medium">
+              Approved by operator, fix applied and verified
+            </p>
+          )}
 
           {scopedRes?.before && scopedRes?.after && (
             <p className="font-mono text-[#E6FFFA]/85">
@@ -216,7 +238,7 @@ export default function ApprovalCard({
             </p>
           )}
 
-          {(isRolledBack || !scopedRes?.recovered) &&
+          {(isRolledBack || (!isRecoveredOrVerified && !scopedRes?.recovered)) &&
             (incident?.failure_reason || incident?.rollback_reason || scopedRes?.failure_reason) && (
               <p className="text-[#F87171] font-semibold">
                 Reason:{' '}
@@ -224,7 +246,7 @@ export default function ApprovalCard({
               </p>
             )}
 
-          {scopedRes?.recovered && !isRolledBack && scopedRes?.wrong_attempts_avoided != null && (
+          {isRecoveredOrVerified && scopedRes?.wrong_attempts_avoided != null && (
             <p className="text-[#34D399] font-medium">
               Wrong attempts avoided: {scopedRes.wrong_attempts_avoided}
               {scopedRes.avoided_outage_minutes != null && scopedRes.avoided_outage_minutes > 0
