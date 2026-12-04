@@ -225,6 +225,7 @@ export default function CodeFixCard({
         sources={proposal.research_sources}
         query={proposal.research_query}
         status={proposal.research_status}
+        reason={proposal.research_reason}
         iconClassName="text-indigo-400"
         headerTextClassName="uppercase tracking-wider text-white/40 font-semibold flex items-center gap-1.5 text-[11px]"
       />

@@ -50,6 +50,7 @@ export default function SourcesConsulted({
   sources,
   query,
   status,
+  reason,
   iconClassName = 'text-cyan-400',
   headerTextClassName = 'text-xs uppercase tracking-wider text-white/40 flex items-center gap-1.5',
 }) {
@@ -111,7 +112,7 @@ export default function SourcesConsulted({
       ) : (
         <p className="text-xs text-[#7FA8A8]">
           {status === 'research unavailable'
-            ? 'Research unavailable (key not set)'
+            ? reason || 'Research unavailable'
             : 'No external sources returned.'}
         </p>
       )}

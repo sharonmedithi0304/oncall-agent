@@ -1,0 +1,68 @@
+{
+  "Python AttributeError 'NoneType' object has no attribute 'rate' fix": {
+    "status": "ok",
+    "query": "Python AttributeError 'NoneType' object has no attribute 'rate' fix",
+    "sources": [
+      {
+        "title": "AttributeError: 'NoneType' object has no attribute: find the None",
+        "url": "https://www.pythonmastery.io/learn/error-attributeerror-nonetype/",
+        "snippet": "## What this error means You called a method or accessed an attribute on `None`. `None` is Python's value for \"no value\". It has none of the methods of a string, list, dict or cus\u2026"
+      },
+      {
+        "title": "AttributeError: 'NoneType' object has no attribute 'X' | bobbyhadz",
+        "url": "https://bobbyhadz.com/blog/python-attributeerror-nonetype-object-has-no-attribute",
+        "snippet": "## # AttributeError: 'NoneType' object has no attribute 'X' The Python \"AttributeError: 'NoneType' object has no attribute\" occurs when we try to access an attribute on a `None` v\u2026"
+      },
+      {
+        "title": "How to Fix: AttributeError: \u2018NoneType\u2019 object has no ...",
+        "url": "https://pythonprohub.com/python-errors/attributeerror-nonetype-object-has-no-attribute/",
+        "snippet": "# How to Fix AttributeError: \u2018NoneType\u2019 object has no attribute \u2018x\u2019 in Python ... When that variable unexpectedly holds `None` instead of a string, list, dictionary, or HTML eleme\u2026"
+      }
+    ],
+    "ts": 1795885434.3351827
+  },
+  "NullReference bad deploy rollback checkout fix": {
+    "status": "ok",
+    "query": "NullReference bad deploy rollback checkout fix",
+    "sources": [
+      {
+        "title": "Undo a Bad Deploy",
+        "url": "https://antideploy.com/docs/guides/roll-back-a-bad-deploy",
+        "snippet": "## Undoing code does not undo a migration Putting old code back does not reverse a database migration. If the deploy you are undoing added a column, dropped a table, or rewrote da\u2026"
+      },
+      {
+        "title": "The alarm was on the frontend. The bad release was in checkout. | Debanjan Das",
+        "url": "https://debanjansre.online/notes/argus-bad-deploy-postmortem/",
+        "snippet": "Postmortem, lab incident by Debanjan Das, 22 November 2026. 5 minute read. This is a lab incident, not a production one. The data is the `bad-deploy` scenario that ships in the Ar\u2026"
+      },
+      {
+        "title": "Roll Back a Bad Deploy Fast",
+        "url": "https://railway.com/guides/roll-back-bad-deploy",
+        "snippet": "Roll Back a Bad Deploy Fast | Railway ... # Roll Back a Bad Deploy Fast How to revert a broken deployment on Railway in under a minute. ... A rollback on Railway restores a previo\u2026"
+      }
+    ],
+    "ts": 1795886125.1229424
+  },
+  "service memory leak creeping latency checkout fix": {
+    "status": "ok",
+    "query": "service memory leak creeping latency checkout fix",
+    "sources": [
+      {
+        "title": "Debugging High Latency Due to Context Leaks",
+        "url": "https://engineering.grab.com/debugging-high-latency-market-store",
+        "snippet": "## Problem As Grab continues to grow, introducing new ML models and handling increased traffic, Market-Store started to experience high latency. Market-Store\u2019s SLA states that 99%\u2026"
+      },
+      {
+        "title": "The Backend Engineer\u2019s On-Call Guide: 12 Incidents and How to Handle Them",
+        "url": "https://designgurus.substack.com/p/the-backend-engineers-on-call-guide",
+        "snippet": "# The Backend Engineer\u2019s On-Call Guide: 12 Incidents and How to Handle Them ## Incident 2: Database Connection Pool Exhaustion ... ### How to Confirm In PostgreSQL, `pg_stat_activ\u2026"
+      },
+      {
+        "title": "Solving Memory Leaks at Paxos",
+        "url": "https://www.paxos.com/blog/solving-memory-leaks-at-paxos",
+        "snippet": "## How can you tell you have a memory leak? At Paxos, we run applications with very high uptime and low latency. As a result, we follow strict uptime and latency Service Level Obl\u2026"
+      }
+    ],
+    "ts": 1795886198.1488366
+  }
+}

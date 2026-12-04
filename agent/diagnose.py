@@ -429,6 +429,7 @@ def diagnose(
             d["wrong_attempts_avoided"] = 0
             d["research_sources"] = []
             d["research_status"] = "research unavailable"
+            d["research_reason"] = ""
             d["research_query"] = ""
             return ev, d
 
@@ -444,8 +445,13 @@ def diagnose(
                     incident_id=incident_id,
                     timeout=OLOSTEP_TIME_BUDGET_S,
                 )
-            except Exception:
-                res_holder["res"] = {"sources": [], "query": "", "status": "research unavailable"}
+            except Exception as exc:
+                res_holder["res"] = {
+                    "sources": [],
+                    "query": "",
+                    "status": "research unavailable",
+                    "reason": f"Olostep lookup failed ({type(exc).__name__})",
+                }
             finally:
                 res_done.set()
 
@@ -527,10 +533,16 @@ def diagnose(
         d["research_sources"] = cached_sources
         d["research_query"] = research.build_incident_query(evidence=ev, service=service)
         d["research_status"] = "ok"
+        d["research_reason"] = ""
     else:
         d["research_sources"] = res.get("sources") or []
         d["research_query"] = res.get("query") or ""
         d["research_status"] = res.get("status") or "research unavailable"
+        d["research_reason"] = res.get("reason") or (
+            "Olostep lookup failed (Timeout)"
+            if not force_offline and not res and d["research_status"] == "research unavailable"
+            else ""
+        )
 
     return ev, d
 

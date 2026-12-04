@@ -697,8 +697,13 @@ def propose(incident_id=None, memory_path=None, service="checkout"):
             service=service,
             incident_id=resolved_inc_id,
         )
-    except Exception:
-        res_info = {"sources": [], "query": "", "status": "research unavailable"}
+    except Exception as exc:
+        res_info = {
+            "sources": [],
+            "query": "",
+            "status": "research unavailable",
+            "reason": f"Olostep lookup failed ({type(exc).__name__})",
+        }
 
     return {
         "incident_id": resolved_inc_id,
@@ -717,6 +722,7 @@ def propose(incident_id=None, memory_path=None, service="checkout"):
         "research_sources": res_info.get("sources") or [],
         "research_query": res_info.get("query") or "",
         "research_status": res_info.get("status") or "research unavailable",
+        "research_reason": res_info.get("reason") or "",
         "status": "proposed",
     }
 
