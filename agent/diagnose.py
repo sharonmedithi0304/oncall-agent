@@ -1,6 +1,6 @@
 import hashlib, os, json, random, threading, time
 from collect import collect
-from memory import recall, as_prompt, signature
+from memory import recall, as_prompt, signature, is_trusted
 
 try:
     from agent import research, validator, audit
@@ -135,6 +135,9 @@ def heuristic(ev, past, tried=None, external_source=None, fault_orders=None):
                 "model_used": "telemetry-corroborator",
             }
 
+    past_all = past
+    past = [m for m in past if is_trusted(m)]  # stale or wrong-context memories never steer a fix
+    ignored_memories = len(past_all) - len(past)
     failed_in_past = {m["action"] for m in past if not m.get("worked")}
     worked_in_past = [m["action"] for m in past if m.get("worked")]
     session_tried = set(tried or [])
@@ -189,6 +192,8 @@ def heuristic(ev, past, tried=None, external_source=None, fault_orders=None):
         has_seeded = any(m.get("source") == "seeded" for m in past)
         seeded_note = " (seeded history)" if has_seeded else ""
         why = f"Recalled {len(past)} similar incident(s){seeded_note}: '{action}' worked before, so it goes first."
+        if ignored_memories:
+            why += f" Ignored {ignored_memories} stale or out-of-context memor{'y' if ignored_memories == 1 else 'ies'}."
     else:
         action = next((a for a in order if a not in to_exclude), order[0])
         if to_exclude:

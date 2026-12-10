@@ -150,7 +150,7 @@ def validate_diagnosis(
     """
     d = dict(diagnosis or {})
     ev = evidence or {}
-    past_list = list(past or [])
+    past_list = [m for m in (past or []) if not (m.get('stale') or m.get('context_mismatch'))]
     session_tried = set(tried_actions or [])
     failed_in_past = {
         m.get("action")
