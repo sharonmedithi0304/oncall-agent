@@ -16,6 +16,9 @@ ALLOWED_ACTIONS = {
     "rollback_deploy",
     "enable_circuit_breaker",
     "enable_cache",
+    "free_disk_space",
+    "rotate_certificate",
+    "enable_request_backoff",
 }
 
 

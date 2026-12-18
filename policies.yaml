@@ -51,3 +51,21 @@ codefix:
   auto_apply_allowed: false
   min_confidence: 0.90
   max_auto_per_hour: 2
+
+free_disk_space:
+  risk_tier: medium
+  auto_apply_allowed: false
+  min_confidence: 0.85
+  max_auto_per_hour: 3
+
+rotate_certificate:
+  risk_tier: high
+  auto_apply_allowed: false
+  min_confidence: 0.90
+  max_auto_per_hour: 2
+
+enable_request_backoff:
+  risk_tier: medium
+  auto_apply_allowed: false
+  min_confidence: 0.85
+  max_auto_per_hour: 3
