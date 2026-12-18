@@ -1,5 +1,5 @@
 import json, time, threading, urllib.request, os
-from memory import remember, signature
+from memory import remember, signature, context as memory_context
 import policy
 
 BASE = "http://127.0.0.1:8000"
@@ -16,6 +16,9 @@ ALLOWED_ACTIONS = {
     "rollback_deploy",
     "enable_circuit_breaker",
     "enable_cache",
+    "free_disk_space",
+    "rotate_certificate",
+    "enable_request_backoff",
 }
 
 
@@ -184,5 +187,6 @@ def apply_fix(action, diagnosis, evidence, use_memory, memory_path=None, burst_n
         "seconds_to_resolve": secs,
         "wrong_attempts": wrong_attempts,
         "memory_on": use_memory,
+        "context": memory_context(evidence),
     }, path=memory_path)
     return result
