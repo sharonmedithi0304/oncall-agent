@@ -277,6 +277,7 @@ def _watcher():
                                 inc_id,
                                 "codefix",
                                 evidence=proposal.get("traceback_info") or proposal,
+                                payload=approvals.codefix_payload(proposal),
                             )
                             proposal["approval_id"] = appr["approval_id"]
                             inc["approval_id"] = appr["approval_id"]
@@ -542,6 +543,7 @@ async def ingest_alert(request: Request, source: str = "generic", body: dict = B
                 inc_id,
                 "codefix",
                 evidence=proposal.get("traceback_info") or proposal,
+                payload=approvals.codefix_payload(proposal),
             )
             proposal["approval_id"] = appr["approval_id"]
             inc_data["approval_id"] = appr["approval_id"]
@@ -1367,10 +1369,10 @@ def execute_approve_by_id(inc_id: str, actor: str = "human:operator") -> dict:
         if prop:
             appr_id = prop.get("approval_id") or inc.get("approval_id")
             if not appr_id and inc.get("state", "OPEN") == "OPEN":
-                appr_id = approvals.issue_approval(inc_id, "codefix", evidence=prop).get("approval_id")
+                appr_id = approvals.issue_approval(inc_id, "codefix", evidence=prop, payload=approvals.codefix_payload(prop)).get("approval_id")
                 prop["approval_id"] = appr_id
             if appr_id:
-                ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action="codefix", incident_id=inc_id)
+                ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action="codefix", incident_id=inc_id, payload=approvals.codefix_payload(prop))
                 if not ok_appr:
                     audit.record_audit_event("fix_rejected", incident_id=inc_id, actor=actor, details={"action": "codefix", "approval_id": appr_id, "reason": reason_appr})
                     return {"ok": False, "status": "rejected", "reason": reason_appr, "incident_id": inc_id}
@@ -1379,10 +1381,10 @@ def execute_approve_by_id(inc_id: str, actor: str = "human:operator") -> dict:
         prop = CURRENT_CODEFIX["proposal"]
         appr_id = prop.get("approval_id")
         if not appr_id and (not inc or inc.get("state", "OPEN") == "OPEN"):
-            appr_id = approvals.issue_approval(inc_id, "codefix", evidence=prop).get("approval_id")
+            appr_id = approvals.issue_approval(inc_id, "codefix", evidence=prop, payload=approvals.codefix_payload(prop)).get("approval_id")
             prop["approval_id"] = appr_id
         if appr_id:
-            ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action="codefix", incident_id=inc_id)
+            ok_appr, reason_appr, _ = approvals.consume_approval(appr_id, action="codefix", incident_id=inc_id, payload=approvals.codefix_payload(prop))
             if not ok_appr:
                 audit.record_audit_event("fix_rejected", incident_id=inc_id, actor=actor, details={"action": "codefix", "approval_id": appr_id, "reason": reason_appr})
                 return {"ok": False, "status": "rejected", "reason": reason_appr, "incident_id": inc_id}
@@ -1648,6 +1650,7 @@ def propose_codefix(body: dict = Body(default={})):
         resolved_inc_id,
         "codefix",
         evidence=proposal.get("traceback_info") or proposal,
+        payload=approvals.codefix_payload(proposal),
     )
     proposal["approval_id"] = appr["approval_id"]
 
@@ -1688,9 +1691,27 @@ def propose_codefix(body: dict = Body(default={})):
 
 @app.post("/api/codefix/approve")
 def approve_codefix(body: dict = Body(default={})):
-    proposal = body.get("proposal") or CURRENT_CODEFIX.get("proposal")
-    if not proposal:
+    # Only the server-held proposal can be applied. A caller-supplied proposal is never trusted.
+    stored = CURRENT_CODEFIX.get("proposal")
+    inc_hint = body.get("incident_id") or (stored or {}).get("incident_id")
+    if inc_hint:
+        with watcher_lock:
+            for i in INCIDENTS:
+                if i.get("id") == inc_hint and i.get("codefix_proposal"):
+                    stored = i["codefix_proposal"]
+                    break
+    if not stored:
         raise HTTPException(400, "No active codefix proposal to approve.")
+    supplied = body.get("proposal")
+    if supplied and approvals.codefix_payload(supplied) != approvals.codefix_payload(stored):
+        audit.record_audit_event(
+            "fix_rejected",
+            incident_id=stored.get("incident_id"),
+            actor=body.get("actor", "human:operator"),
+            details={"action": "codefix", "reason": "Supplied proposal differs from the one that was proposed"},
+        )
+        raise HTTPException(403, "Code fix rejected: supplied proposal differs from the one that was proposed")
+    proposal = stored
 
     actor = body.get("actor", "human:operator")
     approval_id = body.get("approval_id") or proposal.get("approval_id")
@@ -1700,6 +1721,7 @@ def approve_codefix(body: dict = Body(default={})):
         approval_id,
         action="codefix",
         incident_id=inc_id,
+        payload=approvals.codefix_payload(proposal),
     )
     if not ok_appr:
         audit.record_audit_event(

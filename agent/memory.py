@@ -58,9 +58,72 @@ def signature(ev):
     return f"{err_class}|{symptom}|{v_tag}"
 
 
-def recall(ev, path=None):
+HALF_LIFE_DAYS_DEFAULT = 30.0
+STALE_WEIGHT = 0.25
+
+
+def half_life_days():
+    try:
+        v = float(os.environ.get("MEMORY_HALF_LIFE_DAYS", HALF_LIFE_DAYS_DEFAULT))
+        return v if v > 0 else HALF_LIFE_DAYS_DEFAULT
+    except (TypeError, ValueError):
+        return HALF_LIFE_DAYS_DEFAULT
+
+
+def weight(entry, now=None):
+    """Trust weight in (0, 1]. Learned memories halve every MEMORY_HALF_LIFE_DAYS (default 30).
+    Curated seeded history and entries without a timestamp do not decay."""
+    if entry.get("source") == "seeded":
+        return 1.0
+    ts = entry.get("ts")
+    if not isinstance(ts, (int, float)):
+        return 1.0
+    age_days = max(0.0, ((now if now is not None else time.time()) - ts) / 86400.0)
+    return 0.5 ** (age_days / half_life_days())
+
+
+def context(ev):
+    """The environment a fix was learned in. Stored with each new memory."""
+    return {
+        "service": ev.get("service") or "checkout",
+        "version_changed": bool(ev.get("version_changed")),
+        "config_changed": bool(ev.get("last_config_change")),
+    }
+
+
+def context_matches(entry, ev):
+    """True when the entry has no stored context (older memories) or its context equals the current one."""
+    stored = entry.get("context")
+    if not isinstance(stored, dict):
+        return True
+    now_ctx = context(ev)
+    return all(stored[k] == now_ctx[k] for k in stored if k in now_ctx)
+
+
+def is_trusted(entry):
+    return not entry.get("stale") and not entry.get("context_mismatch")
+
+
+def recall(ev, path=None, now=None):
+    """Memories with the same signature, annotated (not removed) with weight, stale and
+    context_mismatch so the UI and prompts can show why a memory was ignored."""
     sig = signature(ev)
-    return [m for m in load(path=path) if m.get("signature") == sig]
+    out = []
+    for m in load(path=path):
+        if m.get("signature") != sig:
+            continue
+        m = dict(m)
+        w = weight(m, now=now)
+        m["weight"] = round(w, 3)
+        m["stale"] = w < STALE_WEIGHT
+        m["context_mismatch"] = not context_matches(m, ev)
+        out.append(m)
+    return out
+
+
+def trusted(past):
+    """Memories that may influence the next fix: fresh and from a matching context."""
+    return [m for m in (past or []) if is_trusted(m)]
 
 
 def remember(entry, path=None):
@@ -130,8 +193,16 @@ def ensure_demo_seeded(path=None):
 def as_prompt(past):
     if not past:
         return "No past incidents."
+    def note(m):
+        if m.get("context_mismatch"):
+            return " | IGNORE: learned in a different context"
+        if m.get("stale"):
+            return " | IGNORE: stale memory"
+        return ""
+
     return "\n".join(
         f"- cause: {m.get('root_cause')} | action: {m.get('action')} | "
         f"{'WORKED' if m.get('worked') else 'FAILED'} | p95 after: {m.get('after', {}).get('p95_ms')}ms"
+        f"{note(m)}"
         for m in past[-8:]
     )

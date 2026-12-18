@@ -174,12 +174,18 @@ def test_codefix_approve_requires_approval_id(monkeypatch):
         "traceback_info": {"file": "demo_app/checkout_logic.py", "exception": "AttributeError"},
     }
 
+    # The server applies only the proposal it holds itself, never one supplied by the caller.
+    api.CURRENT_CODEFIX["proposal"] = dict(proposal)
+    api.CURRENT_CODEFIX["incident_id"] = "inc-cf-guard"
+
     # Missing approval_id -> 403
-    r_missing = client.post("/api/codefix/approve", json={"proposal": proposal})
+    r_missing = client.post("/api/codefix/approve", json={"incident_id": "inc-cf-guard"})
     assert r_missing.status_code == 403
 
     # Issued approval_id -> works once, reuse -> 403
-    appr = approvals.issue_approval("inc-cf-guard", "codefix", evidence=proposal)
+    appr = approvals.issue_approval(
+        "inc-cf-guard", "codefix", evidence=proposal, payload=approvals.codefix_payload(proposal)
+    )
     monkeypatch.setattr(api, "apply_code_fix", lambda prop, actor="human:operator": {"recovered": True, "verified_twice": True})
 
     r_ok = client.post(

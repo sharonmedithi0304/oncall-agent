@@ -322,12 +322,76 @@ def generate_patch(file_path, exc_type, func_name, error_msg, raw_tb, source_con
     return _offline_patch(source_content, exc_type, func_name, rel_path)
 
 
+# ---- Sandbox hardening -------------------------------------------------------------------
+# AI-written code is untrusted. Before anything is run, the diff is scanned for dangerous
+# constructs; when it is run (pre-approval sandbox test), the subprocess gets a scrubbed
+# environment (no API keys or tokens) and CPU / memory / file-size limits.
+# This is defense in depth, not a full sandbox: production should also run it in a container
+# with no network (e.g. gVisor or Firecracker).
+_DANGEROUS_ADDED = re.compile(
+    r"(\bimport\s+(os|sys|subprocess|socket|ctypes|shutil|pathlib|importlib|requests|urllib|http|ftplib|"
+    r"smtplib|pickle|marshal|multiprocessing|threading|signal|builtins)\b"
+    r"|\bfrom\s+(os|sys|subprocess|socket|ctypes|shutil|pathlib|importlib|requests|urllib|http|ftplib|"
+    r"smtplib|pickle|marshal|multiprocessing|threading|signal|builtins)\b"
+    r"|\b(eval|exec|compile|__import__|open|getattr|setattr|globals|locals|vars|input|breakpoint)\s*\("
+    r"|__\w+__|\bos\.|\bsubprocess\.|\bsocket\.)"
+)
+
+
+def scan_diff_for_dangerous(diff_text: str) -> None:
+    """Reject a patch whose added lines contain code-execution, file, network or dunder access."""
+    for line in (diff_text or "").splitlines():
+        if line.startswith("+++") or not line.startswith("+"):
+            continue
+        added = line[1:]
+        if added.strip().startswith("#"):
+            continue
+        m = _DANGEROUS_ADDED.search(added)
+        if m:
+            raise ValueError(f"Safety violation: patch rejected, added line uses disallowed construct '{m.group(0).strip()}'")
+
+
+def _sandbox_env(temp_dir: str) -> dict:
+    keep = {}
+    for k in ("PATH", "SYSTEMROOT", "SystemRoot", "COMSPEC", "LANG", "LC_ALL"):
+        if os.environ.get(k):
+            keep[k] = os.environ[k]
+    keep.update({
+        "HOME": temp_dir,
+        "TMPDIR": temp_dir,
+        "TEMP": temp_dir,
+        "TMP": temp_dir,
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONHASHSEED": "0",
+        "PYTHONPATH": temp_dir,
+    })
+    return keep
+
+
+def _limit_resources():  # POSIX only; runs in the child before exec
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
+        resource.setrlimit(resource.RLIMIT_AS, (1024 * 1024 * 1024, 1024 * 1024 * 1024))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (10 * 1024 * 1024, 10 * 1024 * 1024))
+    except Exception:
+        pass
+
+
+def _run_sandboxed(cmd, temp_dir):
+    kwargs = {"cwd": temp_dir, "capture_output": True, "text": True, "timeout": 30, "env": _sandbox_env(temp_dir)}
+    if os.name == "posix":
+        kwargs["preexec_fn"] = _limit_resources
+    return subprocess.run(cmd, **kwargs)
+
+
 def run_sandbox_test(diff_text: str, target_rel_path: str = "demo_app/checkout_logic.py"):
     """
     Copies demo_app/ + tests to a temp sandbox, runs pytest on tests/test_checkout_logic.py
     before and after applying the diff, and returns before/after test results.
     """
     validate_whitelist(diff_text)
+    scan_diff_for_dangerous(diff_text)
     temp_dir = tempfile.mkdtemp(prefix="oncall_sandbox_")
     try:
         # Copy demo_app and tests
@@ -336,7 +400,7 @@ def run_sandbox_test(diff_text: str, target_rel_path: str = "demo_app/checkout_l
 
         # Run pytest BEFORE applying patch
         cmd = [sys.executable, "-m", "pytest", "tests/test_checkout_logic.py", "-v"]
-        p_before = subprocess.run(cmd, cwd=temp_dir, capture_output=True, text=True, timeout=30)
+        p_before = _run_sandboxed(cmd, temp_dir)
         before_result = {
             "passed": (p_before.returncode == 0),
             "exit_code": p_before.returncode,
@@ -354,7 +418,7 @@ def run_sandbox_test(diff_text: str, target_rel_path: str = "demo_app/checkout_l
             f.write(patched)
 
         # Run pytest AFTER applying patch
-        p_after = subprocess.run(cmd, cwd=temp_dir, capture_output=True, text=True, timeout=30)
+        p_after = _run_sandboxed(cmd, temp_dir)
         after_result = {
             "passed": (p_after.returncode == 0),
             "exit_code": p_after.returncode,
@@ -374,6 +438,7 @@ def run_sandbox_test(diff_text: str, target_rel_path: str = "demo_app/checkout_l
 def apply_patch_to_file(diff_text: str, target_rel_path: str = "demo_app/checkout_logic.py"):
     """Applies verified patch to the real workspace file."""
     validate_whitelist(diff_text)
+    scan_diff_for_dangerous(diff_text)
     full_path = os.path.join(ROOT_DIR, os.path.normpath(target_rel_path))
     with open(full_path, "r", encoding="utf-8") as f:
         orig = f.read()
