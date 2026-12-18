@@ -19,7 +19,7 @@ OnCall AI is an autonomous incident-response and self-healing SRE agent that wat
 
 ## Honest Scope
 
-The target application is a simulated FastAPI checkout service (`demo_app/`) with 6 injected fault types and 3 real code bugs (`demo_app/checkout_logic.py`); the detection, diagnosis, policy gating, approval workflow, traffic-burst verification, automatic rollback, and SHA-256 hash-chained audit mechanisms are real.
+The target application is a simulated FastAPI checkout service (`demo_app/`) with 9 injected fault types (6 in the published benchmark, 3 added after review) and 3 real code bugs (`demo_app/checkout_logic.py`); the detection, diagnosis, policy gating, approval workflow, traffic-burst verification, automatic rollback, and SHA-256 hash-chained audit mechanisms are real.
 
 ## Quick Start in 3 Commands (Docker)
 
@@ -76,6 +76,16 @@ Measured by the controlled A/B benchmark ([`benchmark/run.py`](benchmark/run.py)
 | `memory_leak` | Latency creeps up, log `memory 85% of limit` | `restart_service` | `scale_pool` | Heap buffer grows on each request |
 | `downstream_timeout` | 504 errors (`payment-gateway timeout`), 3s delay | `enable_circuit_breaker` | `restart_service` | Downstream payment provider hangs |
 | `cache_disabled` | High p95 latency (0.6-0.8s), 0 errors | `enable_cache` | `scale_pool` | Cache layer disabled, all requests hit DB |
+| `disk_full` | 507 errors (`no space left on device`) | `free_disk_space` | `restart_service` | Disk exhausted by logs/temp files |
+| `cert_expired` | 502 errors (`TLS certificate expired`) | `rotate_certificate` | `restart_service` | Downstream TLS handshake fails |
+| `rate_limited` | 429 errors (`rate limit exceeded`) | `enable_request_backoff` | `restart_service` | Upstream API throttles the service |
+
+## Security Hardening (post-review)
+
+- **Approval is bound to the exact fix**: a SHA-256 of the diff/file is stored with the single-use `approval_id`; swapping the fix after approval is rejected (403) and burns the approval. `/api/codefix/approve` only applies the server-held proposal, never a caller-supplied one.
+- **No AI code runs before approval, and never unscreened**: diffs are scanned for dangerous constructs (os/subprocess/socket imports, eval/exec/open, dunders) before any sandbox test; tests run in a subprocess with a scrubbed environment (no API keys) and CPU/memory/file-size limits.
+- Honest caveat: this is defense in depth, not a true sandbox. Production should run patch tests in a network-less container (gVisor/Firecracker).
+- **Memory decay**: learned memories have a 30-day half-life, and are ignored when stale or learned in a different context (service/version/config). Tests: `tests/test_security_hardening.py`, `tests/test_memory_decay.py`, `tests/test_new_faults.py`.
 
 ## Real Code Fix Pipeline
 
@@ -229,7 +239,7 @@ Without `GEMINI_API_KEY`, the agent uses the offline heuristic fallback so the d
 
 ## Run Tests
 
-91 automated tests covering enforced approval (`403`), the safety validator, the audit tamper test, and benchmark consistency:
+124 automated tests covering enforced approval (`403`), the safety validator, the audit tamper test, and benchmark consistency:
 
 ```bash
 pytest tests/ -v
@@ -241,7 +251,7 @@ pytest tests/ -v
 - `demo_app/` — Simulated FastAPI checkout service with 6 infra faults, 3 code bugs, and remediation endpoints (port `8000`)
 - `agent/` — Collector, Gemini/offline diagnosis, deterministic safety validator, Olostep research, SQLite memory, policy engine, remediation & verification (`core.py`, `codefix.py`), SHA-256 audit chain, business impact calculator, and FastAPI server (`api.py`, port `8001`)
 - `benchmark/` — Controlled A/B benchmark runner (`run.py`), metrics calculator, and exported results (`results.json`, `results.csv`)
-- `tests/` — Pytest suite (91 tests) covering faults, enforced approval, safety validation, audit tamper detection, and benchmark consistency
+- `tests/` — Pytest suite (124 tests) covering faults, enforced approval, safety validation, audit tamper detection, and benchmark consistency
 - `seed/`, `samples/`, `tools/`, `integrations/`, `docs/` — Seeded demo memory, sample alert payloads + CLI sender, n8n workflow, and architecture/deploy/MCP docs
 - Root files — `start.py` (single-port production entrypoint), `run.bat` (Windows local dev launcher), `policies.yaml`, `services.yaml`, `Dockerfile`, `docker-compose.yml`, `render.yaml`
 
