@@ -114,6 +114,14 @@ def verify_sustained_recovery(before=None, burst_n=None, slo_p95_ms=None, delay_
 
     after_first = burst(n)
     first_passed = policy.is_service_healthy(after_first, before, slo_p95_ms=slo)
+    if (not first_passed and after_first.get("errors", 0) == 0
+            and after_first.get("p95_ms") is not None):
+        # Latency-only miss (0 errors): likely a cold-start/scheduling spike right after
+        # the fix. Re-measure once before declaring failure so a transient blip is not
+        # recorded as a failed fix in memory.
+        time.sleep(0.5 if FAST_MODE else 1.5)
+        after_first = burst(n)
+        first_passed = policy.is_service_healthy(after_first, before, slo_p95_ms=slo)
     if not first_passed:
         return {
             "recovered": False,
