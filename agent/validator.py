@@ -13,6 +13,9 @@ ALLOWED_ACTIONS = (
     "rollback_deploy",
     "enable_circuit_breaker",
     "enable_cache",
+    "free_disk_space",
+    "rotate_certificate",
+    "enable_request_backoff",
     "investigate",
 )
 
@@ -24,6 +27,9 @@ REMEDIATION_ACTIONS = (
     "rollback_deploy",
     "enable_circuit_breaker",
     "enable_cache",
+    "free_disk_space",
+    "rotate_certificate",
+    "enable_request_backoff",
 )
 
 REVERSIBLE_ACTIONS = {
@@ -34,6 +40,9 @@ REVERSIBLE_ACTIONS = {
     "rollback_deploy": "Restore previous release version",
     "enable_circuit_breaker": "Restore circuit breaker state",
     "enable_cache": "Restore cache toggle state",
+    "free_disk_space": "Restore pre-fix service state (disk cleanup is not undone; incident rolls back to reset state)",
+    "rotate_certificate": "Restore previous certificate state",
+    "enable_request_backoff": "Restore request-rate configuration",
     "investigate": "Read-only investigation (no state mutation)",
 }
 
@@ -45,6 +54,9 @@ FIX_DESCRIPTIONS = {
     "rollback_deploy": "Roll back recent bad deployment to previous stable release (v3.8.2).",
     "enable_circuit_breaker": "Enable circuit breaker on payment-gateway to prevent cascading timeouts.",
     "enable_cache": "Enable cache layer to reduce direct database load.",
+    "free_disk_space": "Free disk space on the data volume (rotate and purge old logs and temp files).",
+    "rotate_certificate": "Renew and rotate the expired TLS certificate for inventory-api.",
+    "enable_request_backoff": "Enable retry with exponential backoff and request throttling toward inventory-api.",
     "investigate": "Investigate alert: verify monitoring probe health, network connectivity, and query raw telemetry.",
 }
 
@@ -67,6 +79,13 @@ def _candidate_order(evidence: Dict[str, Any], fault_orders: Optional[Dict[str, 
     err_class = evidence.get("error_class", "") or ""
     symptom = evidence.get("symptom_type", "") or ""
     v_changed = bool(evidence.get("version_changed", False))
+
+    if "disk full" in err_class:
+        return list((fault_orders or {}).get("disk_full", ["restart_service", "scale_pool", "free_disk_space"]))
+    if "certificate" in err_class:
+        return list((fault_orders or {}).get("cert_expired", ["restart_service", "rollback_config", "rotate_certificate"]))
+    if "rate limit" in err_class:
+        return list((fault_orders or {}).get("rate_limited", ["restart_service", "scale_pool", "enable_request_backoff"]))
 
     if fault_orders:
         if v_changed or "NullReference" in err_class:

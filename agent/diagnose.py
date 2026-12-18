@@ -16,17 +16,30 @@ DEFAULT_FAULT_ORDERS = {
     "memory_leak": ["scale_pool", "rollback_config", "restart_service"],
     "slow_query": ["restart_service", "scale_pool", "add_index"],
     "cache_disabled": ["restart_service", "scale_pool", "enable_cache"],
+    "disk_full": ["restart_service", "scale_pool", "free_disk_space"],
+    "cert_expired": ["restart_service", "rollback_config", "rotate_certificate"],
+    "rate_limited": ["restart_service", "scale_pool", "enable_request_backoff"],
     "default": ["restart_service", "scale_pool", "rollback_config"],
 }
+
+
+EXTRA_FAULT_KEYS = ("cert_expired", "disk_full", "rate_limited")
 
 
 def shuffled_fault_orders(seed: int) -> dict:
     """Deterministically shuffle each fault's candidate action order for a given seed."""
     rng = random.Random(seed)
     out = {}
-    for key in sorted(DEFAULT_FAULT_ORDERS.keys()):
+    # The original keys consume one shared RNG stream in a fixed order, so the published benchmark
+    # shuffles never change when new fault types are added.
+    for key in sorted(k for k in DEFAULT_FAULT_ORDERS if k not in EXTRA_FAULT_KEYS):
         items = list(DEFAULT_FAULT_ORDERS[key])
         rng.shuffle(items)
+        out[key] = items
+    # New fault types get their own deterministic stream per (seed, key).
+    for key in sorted(EXTRA_FAULT_KEYS):
+        items = list(DEFAULT_FAULT_ORDERS[key])
+        random.Random(f"{seed}:{key}").shuffle(items)
         out[key] = items
     return out
 
@@ -88,6 +101,9 @@ FIX_DESCRIPTIONS = {
     "rollback_deploy": "Roll back recent bad deployment to previous stable release (v3.8.2).",
     "enable_circuit_breaker": "Enable circuit breaker on payment-gateway to prevent cascading timeouts.",
     "enable_cache": "Enable cache layer to reduce direct database load.",
+    "free_disk_space": "Free disk space on the data volume (rotate and purge old logs and temp files).",
+    "rotate_certificate": "Renew and rotate the expired TLS certificate for inventory-api.",
+    "enable_request_backoff": "Enable retry with exponential backoff and request throttling toward inventory-api.",
     "investigate": "Investigate alert: verify monitoring probe health, network connectivity, and query raw telemetry.",
 }
 
@@ -147,7 +163,19 @@ def heuristic(ev, past, tried=None, external_source=None, fault_orders=None):
     orders = fault_orders or DEFAULT_FAULT_ORDERS
 
     # Fixed, evidence-based prior orders (identical regardless of memory mode)
-    if v_changed or "NullReference" in err_class:
+    if "disk full" in err_class:
+        root_cause = "Disk full: the data volume has no free space, so writes fail."
+        evidence_used = [f"{ev.get('error_count', 0)} 'no space left on device' errors", "data volume at 100% capacity"]
+        order = list(orders.get("disk_full", DEFAULT_FAULT_ORDERS["disk_full"]))
+    elif "certificate" in err_class:
+        root_cause = "Expired TLS certificate: the handshake with inventory-api fails."
+        evidence_used = [f"{ev.get('error_count', 0)} TLS handshake errors", "inventory-api certificate has expired"]
+        order = list(orders.get("cert_expired", DEFAULT_FAULT_ORDERS["cert_expired"]))
+    elif "rate limit" in err_class:
+        root_cause = "Upstream rate limiting: inventory-api answers 429 Too Many Requests."
+        evidence_used = [f"{ev.get('error_count', 0)} HTTP 429 errors", "requests being throttled by inventory-api"]
+        order = list(orders.get("rate_limited", DEFAULT_FAULT_ORDERS["rate_limited"]))
+    elif v_changed or "NullReference" in err_class:
         root_cause = "Bad deployment: NullReference exceptions after v3.8.3 release."
         evidence_used = [f"{ev.get('error_count', 0)} NullReference errors", "version changed to v3.8.3"]
         order = list(orders["bad_deploy"])

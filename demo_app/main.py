@@ -35,6 +35,9 @@ FAULTS = {
     "memory_leak": False,
     "downstream_timeout": False,
     "cache_disabled": False,
+    "disk_full": False,
+    "cert_expired": False,
+    "rate_limited": False,
 }
 
 LEAK_BUFFER = []
@@ -118,6 +121,27 @@ def checkout(item: str = "book", qty: int = 4):
             log("ERROR", "payment-gateway timeout", downstream="payment-gateway", timeout_s=3)
             raise HTTPException(504, "payment-gateway timeout")
 
+    # Fault 7: disk_full - writes fail immediately, no latency signal
+    if FAULTS["disk_full"]:
+        with lock:
+            ERR.append(time.time())
+        log("ERROR", "disk full: no space left on device", path="/var/data", used_pct=100)
+        raise HTTPException(507, "insufficient storage: disk full")
+
+    # Fault 8: cert_expired - TLS handshake to inventory-api fails
+    if FAULTS["cert_expired"]:
+        with lock:
+            ERR.append(time.time())
+        log("ERROR", "TLS certificate expired: inventory-api handshake failed", downstream="inventory-api")
+        raise HTTPException(502, "bad gateway: TLS certificate expired")
+
+    # Fault 9: rate_limited - upstream inventory-api answers 429
+    if FAULTS["rate_limited"]:
+        with lock:
+            ERR.append(time.time())
+        log("ERROR", "429 rate limit exceeded by inventory-api", downstream="inventory-api", retry_after_s=30)
+        raise HTTPException(429, "too many requests: upstream rate limit")
+
     # Fault 2: slow_query - sleep 0.8-1.5s (or 0.25s in fast mode), no errors
     if FAULTS["slow_query"]:
         delay = 0.25 if FAST_MODE else random.uniform(0.8, 1.5)
@@ -190,6 +214,12 @@ def set_fault(name: str, on: bool = True):
         log("WARN", "downstream payment-gateway dependency degraded" if on else "downstream payment-gateway healthy")
     elif name == "cache_disabled":
         log("WARN", "cache cluster disconnected, cache disabled" if on else "cache cluster reconnected, cache enabled")
+    elif name == "disk_full":
+        log("WARN", "data volume at 100% capacity" if on else "data volume usage back to normal")
+    elif name == "cert_expired":
+        log("WARN", "inventory-api TLS certificate has expired" if on else "inventory-api TLS certificate renewed")
+    elif name == "rate_limited":
+        log("WARN", "inventory-api rate limit reached, requests being throttled" if on else "inventory-api request rate back under limit")
 
     return {
         "fault": name,
@@ -214,6 +244,9 @@ def fix(action: str):
         "rollback_deploy",
         "enable_circuit_breaker",
         "enable_cache",
+        "free_disk_space",
+        "rotate_certificate",
+        "enable_request_backoff",
     }
     if action not in valid_actions:
         raise HTTPException(400, f"unknown action {action}")
@@ -241,6 +274,15 @@ def fix(action: str):
         cured = True
     elif action == "enable_cache" and FAULTS["cache_disabled"]:
         FAULTS["cache_disabled"] = False
+        cured = True
+    elif action == "free_disk_space" and FAULTS["disk_full"]:
+        FAULTS["disk_full"] = False
+        cured = True
+    elif action == "rotate_certificate" and FAULTS["cert_expired"]:
+        FAULTS["cert_expired"] = False
+        cured = True
+    elif action == "enable_request_backoff" and FAULTS["rate_limited"]:
+        FAULTS["rate_limited"] = False
         cured = True
     elif action == "scale_pool":
         S["engine"] = make_engine(20)

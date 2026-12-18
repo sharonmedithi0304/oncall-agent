@@ -19,6 +19,9 @@ const ACTION_LABEL = {
   rollback_deploy: 'Roll back deploy',
   enable_circuit_breaker: 'Enable circuit breaker',
   enable_cache: 'Enable cache',
+  free_disk_space: 'Free disk space',
+  rotate_certificate: 'Rotate certificate',
+  enable_request_backoff: 'Enable request backoff',
 }
 
 function safeHttpsUrl(url) {
