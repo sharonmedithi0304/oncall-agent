@@ -59,6 +59,7 @@ def issue_approval(
     evidence: Any = None,
     ttl_seconds: float = DEFAULT_APPROVAL_TTL_S,
     path: Optional[str] = None,
+    payload: Any = None,
 ) -> Dict[str, Any]:
     """
     Create and persist a single-use, time-bounded approval record tied to
@@ -74,6 +75,9 @@ def issue_approval(
         "expires_at": now + float(ttl_seconds),
         "used": False,
     }
+    if payload is not None:
+        # The exact content that was approved (for code fixes: the diff). Applying anything else is refused.
+        rec["payload_hash"] = compute_evidence_hash(payload)
     with _approval_lock:
         store = _load_store(path)
         store[rec["approval_id"]] = rec
@@ -95,6 +99,7 @@ def consume_approval(
     action: str,
     incident_id: Optional[str] = None,
     path: Optional[str] = None,
+    payload: Any = None,
 ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
     """
     Atomically validate and consume an approval record under a lock.
@@ -134,8 +139,26 @@ def consume_approval(
             msg = f"Approval incident_id mismatch: expected '{rec.get('incident_id')}', got '{incident_id}'"
             return False, msg, dict(rec)
 
+        if payload is not None or rec.get("payload_hash"):
+            if not rec.get("payload_hash") or compute_evidence_hash(payload) != rec.get("payload_hash"):
+                msg = "Approval payload mismatch: the fix differs from what was approved"
+                rec["used"] = True
+                rec["invalidated_reason"] = msg
+                store[approval_id] = rec
+                _save_store(store, path)
+                return False, msg, dict(rec)
+
         rec["used"] = True
         rec["used_at"] = now
         store[approval_id] = rec
         _save_store(store, path)
         return True, "ok", dict(rec)
+
+
+def codefix_payload(proposal: Dict[str, Any]) -> Dict[str, Any]:
+    """What a code-fix approval covers: the exact diff and the file it targets."""
+    proposal = proposal or {}
+    return {
+        "diff": proposal.get("diff") or "",
+        "file": (proposal.get("source_context") or {}).get("file") or "",
+    }
